@@ -1,0 +1,59 @@
+# Pump Pilot scope
+
+Pump Pilot is an Android trading cockpit for individual Solana traders. It discovers tokens, explains risks, supports paper and live strategies, and keeps risky trading behind server-side controls.
+
+**Build approach:** Tracer Bullet. Prove one real path through the mobile app, API, database, worker, and paper trading loop before expanding breadth.
+**Workflow:** GA. Run `/check verify`, `/test`, a fresh model `/check review`, and `/document` for normal feature delivery.
+**Development cost:** $0 per month. Run the mobile app, API, workers, Redis, and PostgreSQL locally. Use only free tiers for Expo and Solana RPC while developing. Do not publish to Google Play or add a store listing.
+
+These are recommendations for an orderly build. Skip a workflow stage only when it does not fit the feature.
+
+## At a glance
+
+| # | Feature | Epic | Status |
+|---|---------|------|--------|
+| A | Expo mobile foundation | Foundation | existing |
+| 1 | Workspace and build setup | Foundation | in-progress |
+| 2 | Coding standards and tooling | Foundation | planned |
+| 3 | Core data model | Foundation | planned |
+| 4 | API foundation | Foundation | planned |
+| 5 | Authentication and sessions | Foundation | planned |
+| 6 | Mobile shell and navigation | Foundation | planned |
+| 7 | Market discovery worker | Market | planned |
+| 8 | Token scanner | Market | planned |
+| 9 | Token detail and scoring | Market | planned |
+| 10 | Wallet tracking | Market | planned |
+| 11 | Realtime market updates | Market | planned |
+| 12 | Strategy configuration | Trading | planned |
+| 13 | Strategy state machine | Trading | planned |
+| 14 | Paper trading | Trading | planned |
+| 15 | Portfolio and accounting | Trading | planned |
+| 16 | Risk engine | Trading | planned |
+| 17 | Emergency stop | Trading | planned |
+| 18 | Copy trading | Trading | planned |
+| 19 | Sniper engine | Trading | planned |
+| 20 | PumpSwap routing | Trading | planned |
+| 21 | Signer and live execution | Trading | planned |
+| 22 | Dashboard and analytics | Product | planned |
+| 23 | Settings and privacy | Product | planned |
+| 24 | Push alerts | Product | planned |
+| 25 | Observability and recovery | Operations | planned |
+| 26 | Android build and distribution | Operations | planned |
+| 27 | Controlled live release | Operations | planned |
+| 28 | Privacy and legal surfaces | Deferred | planned |
+| 29 | Team workspaces | Deferred | dropped |
+
+## Epics
+
+| Epic | Status rollup | Scope |
+|------|---------------|-------|
+| Foundation | 1 existing, 5 planned | [foundation.md](foundation.md) |
+| Market | 5 planned | [market.md](market.md) |
+| Trading | 10 planned | [trading.md](trading.md) |
+| Product | 3 planned | [product.md](product.md) |
+| Operations | 3 planned | [operations.md](operations.md) |
+
+## Deferred
+
+- Privacy and legal surfaces: ship before public release, but after the core product loop.
+- Team workspaces: dropped from the MVP because the chosen audience is individual traders.
