@@ -1,24 +1,55 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
+ * App theme tokens.
+ * Dark mode uses Palette A (neon/lime, dark-first). Light mode uses Palette B (blue/trust).
+ * The Obsidian tokens below are the primary design system for the current dark UI.
  */
 
 import { Platform } from 'react-native';
 
+/** Palette A - dark mode (recommended): neutral graphite + lime accent. */
+export const PaletteA = {
+  background: '#0A0A0A',
+  muted: '#6F7780',
+  textSecondary: '#C9D0D6',
+  accent: '#C7FF2E',
+  text: '#F7F7F1',
+} as const;
+
+/** Palette B - light mode (recommended): deep blue + soft light surface. */
+export const PaletteB = {
+  accent: '#3B46F2',
+  accentStrong: '#2635D9',
+  background: '#F7F8FC',
+  textSecondary: '#1B2452',
+  text: '#111111',
+} as const;
+
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: PaletteB.text,
+    background: PaletteB.background,
+    backgroundElement: '#FFFFFF',
+    backgroundSelected: '#E7E9F8',
+    textSecondary: PaletteB.textSecondary,
+    textMuted: '#5A6480',
+    accent: PaletteB.accentStrong,
+    accentSoft: PaletteB.accent,
+    accentText: PaletteB.background,
+    border: '#D7DBEB',
+    link: PaletteB.accentStrong,
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: PaletteA.text,
+    background: PaletteA.background,
+    backgroundElement: '#171717',
+    backgroundSelected: '#202020',
+    textSecondary: PaletteA.textSecondary,
+    textMuted: PaletteA.muted,
+    accent: PaletteA.accent,
+    accentSoft: '#D8FF6A',
+    accentText: PaletteA.background,
+    border: '#2C2C2C',
+    link: PaletteA.accent,
   },
 } as const;
 
@@ -51,6 +82,47 @@ export const Spacing = {
   four: 24,
   five: 32,
   six: 64,
+} as const;
+
+export const Obsidian = {
+  colors: {
+    background: '#080B12',
+    raised: '#0D121C',
+    surface: 'rgba(20, 29, 42, 0.88)',
+    surfaceEmphasis: 'rgba(27, 41, 57, 0.92)',
+    accent: '#00D9FF',
+    lime: '#B6FF3B',
+    text: '#F4F7FB',
+    textSecondary: '#B8C4D4',
+    textMuted: '#94A3B8',
+    border: 'rgba(113, 128, 150, 0.18)',
+  },
+  fonts: {
+    regular: 'Inter_400Regular',
+    medium: 'Inter_500Medium',
+    semibold: 'Inter_600SemiBold',
+    bold: 'Inter_700Bold',
+  },
+  spacing: {
+    screen: 20,
+    small: 8,
+    medium: 12,
+    card: 16,
+    section: 16,
+    large: 24,
+    icon: 24,
+    touchTarget: 48,
+  },
+  radius: {
+    card: 16,
+    status: 999,
+  },
+  type: {
+    title: 24,
+    body: 16,
+    supporting: 14,
+    label: 12,
+  },
 } as const;
 
 export const MaxContentWidth = 800;

@@ -2,13 +2,15 @@
 
 ## Slice 1: Discover and inspect tokens
 
-### 7. Market discovery worker · needs a decision
+### 7. Market discovery worker · done · assumed decision (spec 0004)
 
 Detect and validate new Pump.fun tokens, store market snapshots, deduplicate events, and resume safely after restarts.
 
 **Done when:** a new token reaches PostgreSQL once, malformed provider events are rejected, and worker restart does not replay completed events incorrectly.
 
-- [ ] Design the market discovery worker (spec): `/architect market discovery worker`
+- [x] Record implementation assumptions (spec): `/develop market discovery worker`
+
+Spec [0004](../specs/0004-market-discovery-worker.md)
 
 ### 8. Token scanner · needs a decision
 

@@ -14,9 +14,21 @@ Hosting: Cloud, continuously running
 Control device: Android phone
 Trading mode: Hybrid AI — token discovery, wallet intelligence, launch sniping, copy trading and automated position management.
 
-The central architectural decision is that PumpPilot AI owns the trading logic and execution engine. GMGN, Trojan and Axiom are optional intelligence and research integrations, not dependencies that control the entire application.
+The central architectural decision is that PumpPilot AI owns its trading logic and paper trading engine. Pump.fun and PumpSwap are the initial market focus, with on chain data as the baseline. GMGN may provide supplementary research data if its access is confirmed to be free and permitted. Axiom and Trojan are manual research references, not planned integrations.
 
-If one provider changes its API, restricts access or goes offline, PumpPilot continues operating using its own market-data and execution infrastructure.
+The project has a zero cost constraint. No provider becomes a runtime dependency until its cost and access terms are confirmed. If an optional provider changes access or goes offline, paper trading remains available using the baseline data path.
+
+### Provider roles and constraints
+
+| Provider | PumpPilot purpose | Current decision |
+| --- | --- | --- |
+| Pump.fun and PumpSwap | Token discovery and market data for the product's initial venues. | Use on chain data as the baseline. A supported public market data API and its terms are not verified yet. |
+| GMGN | Supplementary market quotes, token research metrics, trending tokens, and candlestick data. | Its official Agent API describes read capabilities and requires an API key. Verify zero cost access, approval, rate limits, and data reuse terms before considering a read only adapter. Exclude its trading capabilities and signing keys. |
+| Axiom | Manual research and comparison for token discovery, wallet tracking, and trading workflow. | No official developer data API was found in the documentation reviewed. Do not build an integration on undocumented access. |
+| Trojan | Manual comparison for trading workflow and token research. | Official documentation describes its Telegram bot and terminal, not a developer data API. Do not build an integration unless supported API documentation is found. |
+| Jupiter | Optional routing support for a later phase. | Not needed for discovery or paper trading. |
+
+Any later provider integration must be optional, use a documented and permitted interface, and keep the app usable without it.
 
 ## 0. What changed from the original spec
 
@@ -33,7 +45,7 @@ If one provider changes its API, restricts access or goes offline, PumpPilot con
 | Charts | Recharts / Lightweight Charts | Skia-based native charts (`victory-native`) |
 | E2E tests | Playwright | Maestro on Android emulator/device |
 | Env vars | `VITE_*` | `EXPO_PUBLIC_*` (public) + EAS env vars |
-| App folder | `apps/web` | `apps/mobile` |
+| App folder | `apps/web` | Repository root (`src/`) |
 | Auth transport | HttpOnly cookies + CSRF | Bearer access/refresh tokens in SecureStore |
 | Repo | pnpm + Turborepo | pnpm + Turborepo (unchanged) |
 
@@ -95,64 +107,49 @@ Integration status is based on published documentation. Provider access and term
 
 | Provider | Adapter | Integration method | Status |
 | --- | --- | --- | --- |
-| GMGN | GmgnAdapter | Approved API | Conditional |
-| Trojan | TrojanAdapter | Official bot/deep links | Limited |
-| Axiom | AxiomAdapter | External research links | Limited |
-| Pump.fun | PumpAdapter | Official SDK/on-chain | Supported |
-| PumpSwap | PumpSwapAdapter | Official SDK/on-chain | Supported |
+| GMGN | Optional read only data adapter | Official Agent API, if access and terms meet the zero cost requirement | Not approved |
+| Trojan | No adapter planned | Manual product research only | No documented developer data API found |
+| Axiom | No adapter planned | Manual product research only | No documented developer data API found |
+| Pump.fun | On chain data source | Solana RPC and protocol documentation | Baseline; supported market data API not verified |
+| PumpSwap | On chain data source | Solana RPC and protocol documentation | Baseline; supported market data API not verified |
 | Solana RPC | SolanaAdapter | RPC/WebSocket | Supported |
-| Market data | MarketDataAdapter | Licensed data provider/on-chain | Supported |
+| Market data | MarketDataAdapter | Validated on chain data and approved optional sources | Supported |
 
-#### GMGN adapter
+#### GMGN research data
 
-GMGN publishes a cooperation API for professional trading integrations. Access requires approval and an API key. Its documented API has a rate limit of one request every five seconds per key.
-
-Responsibilities:
-
-* Read supported token information.
-* Obtain supported swap routes.
-* Submit transactions only through approved workflows.
-* Normalize external responses.
-* Handle API errors and rate limits.
-
-Never make GMGN a mandatory trading dependency.
-
-#### Trojan adapter
-
-Treat Trojan as an external trading integration, not a programmable execution API.
+GMGN's official Agent API describes market quotes, token research metrics, trending tokens, and candlestick data. It requires an API key. Public documentation reviewed does not confirm whether use is free, the access approval process, or the terms for reusing its data. Resolve those questions before considering an adapter.
 
 Responsibilities:
 
-* Open the official Trojan trading interface.
-* Link to relevant token information.
-* Provide supported wallet or transaction references where available.
-* Track independently verifiable on-chain transactions.
+* Use only for supplementary research data if access is confirmed to be permitted and free.
+* Normalize and validate external responses.
+* Track the source and update time for displayed values.
+* Keep the data optional so the app still works without GMGN.
 
-Do not automate Telegram through unofficial scraping or copy session credentials.
+Do not use GMGN trading endpoints or request signing keys. Never make GMGN a mandatory dependency.
 
-#### Axiom adapter
+#### Trojan research reference
 
-Axiom is initially a research integration.
+Trojan is a manual product reference for trading workflow and token research. Its reviewed official documentation describes its Telegram bot and terminal, not a developer data API.
 
-Responsibilities:
+Do not automate its Telegram bot, scrape its interface, or copy session credentials. Reconsider an integration only if Trojan publishes a supported API and its terms meet the zero cost requirement.
 
-* Open token and wallet research pages.
-* Link to independent token analytics.
-* Allow the user to record research observations.
-* Compare Axiom-observed activity with independently indexed blockchain activity.
+#### Axiom research reference
 
-There is no established supported public Axiom developer API. An unofficial API or copied browser session is not an acceptable production integration.
+Axiom is a manual product reference for token discovery, wallet tracking, and trading workflow. No official developer data API was found in the documentation reviewed.
 
-#### Native Pump.fun adapter
+Do not build an adapter using undocumented endpoints or copied browser sessions. A later app link or research note should not imply that Axiom data is integrated.
 
-This is the primary execution integration.
+#### Pump.fun and PumpSwap data
+
+Pump.fun and PumpSwap define the initial market focus. Use Solana RPC and documented on chain programs as the baseline for discovery and market activity.
 
 The official Pump documentation and SDKs cover the bonding curve and PumpSwap. The current published SDK family includes:
 
 * `@pump-fun/pump-sdk`
 * `@pump-fun/pump-swap-sdk`
 
-The application must support both pre-graduation bonding-curve trades and post-graduation PumpSwap trades.
+These sources do not by themselves establish a supported public market data API. Do not assume one exists. Live transaction execution is outside the current paper trading phase.
 
 Official references:
 
@@ -162,9 +159,9 @@ Official references:
 
 * [PumpSwap SDK](https://www.npmjs.com/package/@pump-fun/pump-swap-sdk)
 
-#### Jupiter adapter
+#### Jupiter
 
-Jupiter can serve as an additional routing provider for supported swap pairs. It must not replace the native Pump adapter for launch-stage transactions.
+Jupiter may be considered later for routing, but it is not needed for discovery or paper trading and is not a current dependency.
 
 Route availability depends on supported liquidity sources.
 
@@ -1085,29 +1082,6 @@ Use a monorepo so the mobile app, API, workers and adapters evolve together.
 pump-pilot/ (repo root)
 │
 ├── apps/
-│   ├── mobile/                     # Expo SDK 58 app (this project, moved)
-│   │   ├── src/
-│   │   │   ├── app/                # routes and layouts only
-│   │   │   │   ├── (auth)/
-│   │   │   │   ├── (tabs)/
-│   │   │   │   ├── token/
-│   │   │   │   ├── strategy/
-│   │   │   │   ├── order/
-│   │   │   │   ├── modal/
-│   │   │   │   └── _layout.tsx
-│   │   │   ├── components/
-│   │   │   ├── features/           # dashboard, scanner, wallets, strategies, portfolio
-│   │   │   ├── hooks/
-│   │   │   ├── services/           # api client, ws client, push, secure storage
-│   │   │   ├── stores/             # zustand
-│   │   │   ├── constants/
-│   │   │   └── utils/
-│   │   ├── assets/
-│   │   ├── app.json
-│   │   ├── eas.json
-│   │   ├── tsconfig.json
-│   │   └── package.json
-│   │
 │   └── api/
 │       └── src/
 │           ├── modules/
@@ -1173,12 +1147,17 @@ pump-pilot/ (repo root)
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 ├── turbo.json
+├── src/                            # Expo app stays at repository root
+├── assets/
+├── app.json
+├── eas.json
+├── tsconfig.json
 ├── package.json
 ├── .env.example
 └── README.md
 ```
 
-Migration note (Android-only): move this Expo app into `apps/mobile` with `git mv` before adding the workspace; no need to split "keep at root + monorepo" — we're building a pure Android mobile app now. Introduce the monorepo (`apps/api`, `workers/`, `packages/`) in Phase 2.
+Android-only decision: keep this Expo app and its package at the repository root. Add workspace configuration and backend boundaries without relocating the mobile source. The API, workers, and shared packages can live in their own directories.
 
 #### 9.1 Development dependencies
 
@@ -1365,7 +1344,7 @@ Production rule: no live trade is considered successful merely because the API r
 
 #### Phase 1 — Foundation and Expo shell (3–4 days)
 
-* Monorepo setup and move the Expo app to `apps/mobile`.
+* Keep the Expo app at the repository root and add workspace configuration around it.
 * EAS project, dev build and internal APK.
 * Authentication with SecureStore sessions.
 * Database and migrations.
@@ -1544,7 +1523,11 @@ Primary sources for implementation:
 | Pump programs | https://github.com/pump-fun/pump-public-docs |
 | Pump SDK | https://www.npmjs.com/package/@pump-fun/pump-sdk |
 | PumpSwap SDK | https://www.npmjs.com/package/@pump-fun/pump-swap-sdk |
-| GMGN API | GMGN developer docs |
+| GMGN Agent API | https://docs.gmgn.ai/index/gmgn-agent-api |
+| GMGN data API cooperation | https://docs.gmgn.ai/index/cooperation-api-data-crawling-ip-whitelist |
+| Axiom | https://axiom.trade/ |
+| Trojan on Solana docs | https://docs.trojanonsolana.com/ |
+| Trojan Terminal docs | https://docs.trojan.com/ |
 | Solana | https://solana.com/developers |
 | Jupiter | https://station.jup.ag/docs |
 | PostgreSQL | https://www.postgresql.org/docs/ |
@@ -1558,7 +1541,7 @@ PumpPilot development tracker — 0/27 completed:
 
 - [ ] Create GitHub repository `pumppilot-ai`
 - [ ] Initialize pnpm + Turborepo monorepo
-- [ ] Move the Expo app to `apps/mobile`
+- [ ] Keep the Expo app at the repository root while configuring the workspace
 - [ ] Configure `app.json` (package id, scheme, plugins, permissions)
 - [ ] Create the EAS project and a development build
 - [ ] Implement authentication with SecureStore sessions
@@ -1577,8 +1560,8 @@ PumpPilot development tracker — 0/27 completed:
 - [ ] Build position accounting
 - [ ] Build the server-side risk engine
 - [ ] Build the Android dashboard
-- [ ] Implement the GMGN adapter after API approval
-- [ ] Implement Trojan and Axiom external adapters
+- [ ] Confirm whether GMGN offers permitted zero cost read access before considering a data adapter
+- [ ] Keep Axiom and Trojan as manual research references unless official developer APIs are verified
 - [ ] Implement native transaction builders
 - [ ] Integrate the secure transaction signer
 - [ ] Add Maestro E2E flows and security/failure testing
@@ -1595,6 +1578,6 @@ Do not make the app a wrapper around three other bots. Own the scanner, risk eng
 
 The Expo app is the cockpit: it displays, configures and confirms. It never signs, never stores keys and never becomes the reason trading stops.
 
-The immediate next task is to scaffold the **Android-only** monorepo (`apps/api`, `workers/`, `packages/`) and move this Expo app into `apps/mobile` (git mv), then configure EAS and ship the first Android dev build with the app shell and auth.
+The immediate next task is to scaffold the **Android-only** workspace around the existing root Expo app, adding the API (`apps/api`), workers, and shared packages without relocating the mobile app. Then configure EAS and ship the first Android development build with the app shell and authentication.
 
 Keep live trading disabled throughout this first phase. This is not financial advice; validate execution and risk controls before exposing capital.

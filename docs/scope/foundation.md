@@ -6,13 +6,13 @@
 
 An Expo SDK 58 app already provides a root layout, basic home screen, theme hooks, and shared themed components.
 
-**Done when:** the existing app remains runnable while the workspace moves to `apps/mobile`.
+**Done when:** the existing app remains runnable at the repository root while workspace configuration is added around it.
 
 Code in `src/app/`, `src/components/`, `src/constants/`, and `src/hooks/`.
 
 ### 1. Workspace and build setup · in-progress
 
-Create the monorepo, move the existing Expo app to `apps/mobile`, and prepare the API, worker, package, test, and infrastructure boundaries.
+Create the monorepo without moving the Expo app from the repository root, and prepare the API, worker, package, test, and infrastructure boundaries.
 
 **Done when:** the workspace installs cleanly, the mobile app and API both start, and Android, lint, typecheck, and Expo doctor checks pass.
 
@@ -59,10 +59,21 @@ Provide secure sign up, sign in, refresh, sign out, and session recovery for one
 
 - [ ] Design authentication and sessions (spec): `/architect authentication and sessions`
 
-### 6. Mobile shell and navigation · needs a decision
+### 6. Mobile shell and navigation · in-progress
 
 Build the Android route shell, protected layouts, bottom tabs, safe areas, loading states, and live mode guards.
 
 **Done when:** a signed-in user can reach the main product areas and an unauthenticated or unapproved live mode user cannot reach protected actions.
 
-- [ ] Design the mobile shell (spec): `/architect mobile shell and navigation`
+- [x] Design it (spec): `/architect mobile shell and navigation`
+- [ ] Build it: `/develop mobile shell and navigation`
+  - [x] Obsidian tokens and Inter typography (AC-1, AC-6)
+  - [x] Five Expo Router tab shells and navigation (AC-2, AC-3)
+  - [x] Token detail and paper preview route shells (AC-4, AC-5, AC-8)
+  - [ ] Android accessibility and surface validation (AC-6, AC-7)
+- [ ] Verify it: `/check verify mobile shell and navigation`
+- [ ] Test it: `/test mobile shell and navigation`
+- [ ] Review it (fresh model): `/check review mobile shell and navigation`
+- [ ] Document it: `/document mobile shell and navigation`
+
+Spec [0002](../specs/0002-mobile-ui-foundation.md)

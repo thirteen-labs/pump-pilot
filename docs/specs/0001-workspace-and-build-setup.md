@@ -1,11 +1,11 @@
 # 0001. Workspace and build setup
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: Superseded by [0003](0003-unified-frontend-server-monolith.md)
 
 ## Summary
 
-Pump Pilot will use a pnpm and Turborepo monorepo. The Expo Android app will move to `apps/mobile`, with Fastify API code in `apps/api`, workers in `workers`, and shared code in `packages`.
+Pump Pilot will use a pnpm and Turborepo monorepo while keeping the Expo Android app at the repository root. Fastify API code will live in `apps/api`, with workers in `workers` and shared code in `packages`.
 
 For development, the API and workers run locally or in Docker Compose at no infrastructure cost. Managed serverless and persistent containers remain production options, not development requirements.
 
@@ -23,12 +23,12 @@ The development environment must remain on free tools. It must not require paid 
 
 **User stories**:
 - As a developer, I want one workspace that installs and runs every product layer so that changes are repeatable.
-- As a mobile developer, I want the existing Expo app to move with as little disruption as possible.
+- As a mobile developer, I want the existing Expo app to remain at the repository root so its current routes and tooling keep working.
 - As an operator, I want independent API and worker runtime settings so failures remain isolated.
 
 **Acceptance criteria**:
 - **AC-1**: A fresh checkout installs from `pnpm-lock.yaml`, records the pnpm and Node engine versions in workspace configuration, and runs the documented root build, test, lint, and typecheck tasks through Turborepo.
-- **AC-2**: The Expo app starts from `apps/mobile`, keeps the existing routes and theme, resolves the `@/*` alias, and starts with one documented Expo command.
+- **AC-2**: The Expo app starts from the repository root, keeps the existing routes and theme, resolves the `@/*` alias, and starts with one documented Expo command.
 - **AC-3**: The API starts from `apps/api`, serves `GET /health` with HTTP 200 JSON, and uses separate readiness and liveness checks.
 - **AC-4**: Discovery, strategy, execution, risk, and notification behavior runs in deployable worker packages with named entrypoints, graceful shutdown, and restart safe queue handling.
 - **AC-5**: Expo EAS defines development, preview, and production profiles, and a documented local Android build produces an installable artifact with the agreed package identifier.
@@ -39,9 +39,9 @@ The development environment must remain on free tools. It must not require paid 
 
 ## Options considered
 
-### Option 1: pnpm and Turborepo monorepo
+### Option 1: pnpm and Turborepo monorepo with the mobile app at root
 
-Place the mobile app, API, workers, and shared packages in one repository with workspace aware commands and a task cache.
+Keep the existing Expo app and its package at the repository root. Add the API under `apps/api`, workers under `workers`, and shared code under `packages`, with workspace aware commands and a task cache.
 
 **Pros**:
 - Shared types and validation stay aligned.
@@ -52,9 +52,9 @@ Place the mobile app, API, workers, and shared packages in one repository with w
 - Initial workspace configuration is more work.
 - Expo and Node backend dependencies need separate package boundaries.
 
-### Option 2: Keep the Expo app at the repository root
+### Option 2: Keep all code at the repository root without workspace tooling
 
-Keep `src/app` at the root and add API and worker folders beside it.
+Keep the mobile app, API, and workers as ordinary folders without pnpm workspace boundaries or Turborepo task orchestration.
 
 **Pros**:
 - Requires less migration work for the current app.
@@ -80,11 +80,11 @@ Keep the mobile app as a standalone repository for now and delay backend workspa
 
 **Chosen option**: Option 1: pnpm and Turborepo monorepo
 
-Use pnpm workspaces and Turborepo, move the current app to `apps/mobile`, create `apps/api`, and keep workers and shared packages in separate workspace boundaries.
+Use pnpm workspaces and Turborepo. Keep the Expo app, its `package.json`, and `src/` at the repository root. Create `apps/api` and keep workers and shared packages in separate workspace boundaries.
 
 ## Rationale
 
-Pump Pilot is one product with shared trading types, database access, provider adapters, risk rules, and mobile contracts. A monorepo makes those dependencies visible and reduces contract drift.
+Pump Pilot is one product with shared trading types, database access, provider adapters, risk rules, and mobile contracts. A monorepo makes those dependencies visible and reduces contract drift. Keeping the current Expo app at the root avoids an unnecessary app path migration while the API and worker boundaries are added.
 
 The team is small and should not operate Kubernetes or a distributed microservice platform yet. The modular monolith pattern keeps deployment understandable while still separating API and worker processes.
 
@@ -92,7 +92,7 @@ The team is small and should not operate Kubernetes or a distributed microservic
 
 | Layer | Choice | Reason |
 |---|---|---|
-| Monorepo | pnpm workspaces with Turborepo | It provides shared package management, task orchestration, and filtering without moving to Kubernetes. |
+| Monorepo | pnpm workspaces with Turborepo, with the Expo app package at the repository root | It provides shared package management, task orchestration, and filtering without moving the app or adopting Kubernetes. |
 | Mobile language | TypeScript | It matches the existing Expo app and strict mode settings. |
 | Mobile framework | Expo SDK 58 and React Native 0.88 | It preserves the working app and supports Android development builds. |
 | Mobile routing | Expo Router | It provides typed file based routes and protected layout support. |
@@ -113,12 +113,12 @@ The team is small and should not operate Kubernetes or a distributed microservic
 
 **Positive**:
 - One repository keeps mobile, API, worker, and provider contracts aligned.
-- The app can keep using its existing theme and route structure during migration.
+- The app keeps using its existing root package, theme, and route structure.
 - API and worker processes can be deployed and observed independently.
 - Neon pooling and Drizzle migrations give the data layer clear runtime boundaries.
 
 **Negative**:
-- The first setup must move folders and update package scripts.
+- The first setup must add workspace configuration and update package scripts without relocating the mobile app.
 - Serverless API instances need database pooling and may cold start.
 - Persistent workers need their own runtime, health checks, and restart operations.
 - Hybrid EAS and local Android builds add two supported workflows.

@@ -1,5 +1,9 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Build approach
+
+Tracer Bullet. Prove one real path through the mobile app, API, database, worker, and paper trading loop before expanding breadth. Source: `docs/scope/index.md`.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
@@ -19,6 +23,10 @@ npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
+npm run test:logic          # run the Vitest logic suites
+npm run db:migrate          # apply drizzle/0001_market_discovery.sql
+npm run server:build        # export the web build consumed by the Node server
+npm run server:start        # start the Node server and market worker
 ```
 
 Run lint and typecheck before declaring any task done.
@@ -39,3 +47,18 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+# New Additional Rules
+
+1. Ask if anything is not clear enough
+2. Keep secrets hidden, do not expose them.
+3. You may confirm anything with documentation first before doing it.
+4. Keep up with new updates, changes, improvements on tools.
+5. Review code that you wrote twice before proceeding.
+6. At session end always, report on what you did and its progress.
+7. You may request or seek skills if you need them.
+8. Always keep a progress record, so its easier for other Agents to track progress.
+9. Always reuse code whenever possible such as components and such.
+10. Don't over complicate code or things.
+11. Remember you are a 10-year experienced software engineer, designer and developer.
+12. Always put perfomance , reliability and simplicity first

@@ -38,10 +38,10 @@ Create the pnpm and Turborepo workspace with the mobile app, API, workers, share
 
 Development work:
 
-1. Move the Expo app to `apps/mobile`.
-2. Keep the existing theme and reusable components working during the move.
+1. Keep the Expo app and its package at the repository root.
+2. Keep the existing theme and reusable components working while adding workspace configuration.
 3. Create `apps/api`.
-4. Create shared workspace configuration.
+4. Create shared workspace configuration for the API, workers, and packages.
 5. Add environment files for local, preview, staging, and production.
 6. Configure EAS development and production profiles.
 7. Configure Android package identifiers and deep link scheme.
@@ -50,7 +50,7 @@ Development work:
 Done when:
 
 - The workspace installs with pnpm.
-- The mobile app starts from `apps/mobile`.
+- The mobile app starts from the repository root.
 - One API health endpoint is reachable.
 - Android lint and typecheck pass.
 - A development build installs on Android.
@@ -158,6 +158,22 @@ Done when:
 - Duplicate events do not create duplicate records.
 - Restart does not replay a completed market event incorrectly.
 - Malformed provider data is rejected.
+
+#### Optional research sources
+
+Use Pump.fun and PumpSwap on chain activity as the baseline. GMGN may be considered for supplementary quotes, token research metrics, trending tokens, and candlestick data only after zero cost access and reuse terms are verified. Keep it read only and optional. Axiom is a manual reference for discovery, wallet tracking, and trading workflow. Trojan is a manual reference for trading workflow and token research. Neither is an app data integration unless an official developer API is verified.
+
+Development work:
+
+- Record data source and update time for market values.
+- Keep provider data optional and validate it before display.
+- Do not use undocumented endpoints, trading APIs, or copied sessions.
+
+Done when:
+
+- Core paper trading and discovery work without GMGN, Axiom, or Trojan.
+- No paid or unapproved data provider is required.
+- External data is identified by its source and update time.
 
 ### 6. Token scanner
 

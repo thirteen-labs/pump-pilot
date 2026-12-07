@@ -28,7 +28,7 @@ Pump Pilot is a Solana trading cockpit with these core jobs:
 
 Use a monorepo containing the mobile app, API, workers, shared packages, tests, infrastructure, and documentation.
 
-Start the mobile app in place, then move it to `apps/mobile` during the foundation phase. The API and worker code become a modular monolith rather than separate microservices.
+Keep the Expo app, `src/`, and its `package.json` at the repository root. Add the API under `apps/api`, with workers and shared packages in their own root workspace directories. The API and worker code become a modular monolith rather than separate microservices.
 
 Extract a separate service only for a measured bottleneck or a clear ownership boundary.
 
@@ -158,25 +158,34 @@ An emergency stop cancels pending strategy work and blocks new live orders. Canc
 
 Keep provider details behind adapters with one common interface.
 
-Initial priority:
+Use Pump.fun and PumpSwap program events over Solana RPC and WebSocket as the canonical source for discovery and event tracking. Pump.fun's public repository documents its protocol, IDL, and SDKs, but does not publish a general public market data API. Do not confuse third party feeds with an official Pump.fun API or rely on undocumented interfaces.
 
-1. Pump.fun for discovery and bonding curve execution
-2. PumpSwap for routing and trading
-3. Solana RPC and WebSocket infrastructure
-4. Jupiter for routing support only
-5. GMGN after API approval
-6. Trojan and Axiom for research and optional approved integrations
+**Approved outbound boundary:** The server may connect to PostgreSQL and Solana RPC only. The mobile app uses the Pump Pilot server and never connects to RPC directly. The third party providers below are research notes, not approved integrations; do not call or expose their data unless this boundary is explicitly changed.
 
-No provider is assumed to be available. Discovery and execution adapters must validate provider responses and fail safely.
+| Provider | Intended role | Free access and fit |
+| --- | --- | --- |
+| Pump.fun and PumpSwap | Canonical launch, bonding curve, migration, and pool events. | Official protocol docs, IDL, and SDKs are available. Build and operate the event indexer; this is not a hosted market data feed. |
+| Solana RPC / Helius | Canonical event ingestion and independent verification. | Helius Free currently lists 1M monthly credits, 10 requests/second, and standard WebSocket subscriptions. WebSocket stream data consumes credits. It supplies infrastructure, not Pump-specific normalized token feeds, so Pump event decoding, deduplication, and recovery remain ours. Treat the free tier as a development limit, not an uptime commitment. |
+| PumpPortal | Optional low-effort Pump.fun creation and migration feed. | Its documented `subscribeNewToken` and `subscribeMigration` WebSocket streams are free. Token/account trade streams cost 0.01 SOL per 10,000 messages. The key setup is coupled to a wallet, and PumpPortal says its API key contains that wallet's encrypted private key. Its terms grant a personal limited license and prohibit distributing or permitting third parties to use the interface or its contents unless expressly authorized. Do not use it as a product-facing dependency without written permission and an isolated, empty integration wallet. It has no historical data, no devnet feed, and no continuity guarantee. |
+| GeckoTerminal | Optional low-rate pool, quote, liquidity, trade, and candle enrichment. | Its public API is approximately 10 calls/minute and caches endpoints for one minute. Current Solana DEX listings include both `pump-fun` and `pumpswap`; live pool lookups return price, reserve, trade, and volume fields. This is useful after a pool is visible, not a real-time creation stream or authoritative execution quote. Review data reuse terms before exposing results to app users. |
+| Birdeye | Optional new-listing and market-data enrichment. | The Standard package is currently $0 with 30,000 monthly compute units and 1 request/second. Its new-listing endpoint is marked Standard-accessible, supports Solana's `meme_platform_enabled` filter for platforms such as Pump.fun, and costs 25 units per request. That allows at most about 1,200 such calls/month if no units are spent elsewhere. The free package has no WebSocket access, so it is not a continuous low-latency feed. Terms limit use of the account to your own account and restrict third-party access; obtain clarification before serving its data through a multi-user app. |
+| DEX Screener | Optional manual research or candidate for separately approved enrichment. | Its API documents token, pair, and search lookups, but the reviewed docs do not state those endpoints' free limits. Terms prohibit making the API available to third parties and prohibit building a product whose primary purpose competes with DEX Screener. Do not integrate or redistribute its data without written confirmation that the planned use is allowed. |
+| GMGN | Optional read only source for supplementary market quotes, token research metrics, trending tokens, and candlestick data. | Official Agent API documentation describes these capabilities and requires an API key. Verify zero-cost access, approval, rate limits, and data reuse terms before any integration. Do not use its trading features or request signing keys. |
+| Axiom | Manual research and product comparison for token discovery, wallet tracking, and trading workflow. | Treat as a user research tool only. No official developer data API was found in the reviewed documentation. |
+| Trojan | Manual product comparison for trading workflow and token research. | Treat as a user research tool only. The reviewed official documentation describes its Telegram bot and terminal, not a developer data API. |
+| Jupiter | Routing support if a later product decision requires it. | Optional. Do not make it a dependency for discovery or paper trading. |
+
+**Recommendation (research checked 2026-12-06):** Keep direct on-chain event ingestion as the primary path, using a free Solana RPC/WebSocket tier and the official Pump IDL/SDK. It avoids dependence on a third-party market feed and gives the server a verifiable source for creations, trades, and migrations. The other provider evaluations below are reference research only and are outside the approved outbound boundary. Do not integrate PumpPortal, GeckoTerminal, Birdeye, DEX Screener, or GMGN unless a later decision explicitly permits them.
+
+The project has a zero cost constraint. Do not integrate a paid service or add a provider dependency until its costs and access terms are confirmed to fit that limit. Keep all external data behind adapters, validate provider responses, track source and update time, and fail safely. Treat third-party data as informational and never use a cached quote as the live execution price. Paper trading must remain usable without any optional market data provider.
 
 ## Repository structure
 
-The target structure is:
+The target structure keeps the mobile app at the repository root:
 
 ```text
 pump-pilot/
 ├── apps/
-│   ├── mobile/
 │   └── api/
 ├── workers/
 │   ├── discovery/
@@ -197,13 +206,17 @@ pump-pilot/
 ├── infrastructure/
 ├── tests/
 ├── docs/
-└── work/
+├── work/
+├── src/
+├── assets/
+├── app.json
+└── package.json
 ```
 
-Mobile folders:
+Mobile source folders at the repository root:
 
 ```text
-apps/mobile/src/
+src/
 ├── app/
 ├── components/
 ├── features/
@@ -303,7 +316,7 @@ Use Tracer Bullet development. Complete one thin vertical slice at each stage be
 Build the app and platform foundation:
 
 1. Create pnpm and Turborepo workspace configuration.
-2. Move the Expo app to `apps/mobile` with `git mv`.
+2. Keep the Expo app at the repository root and add workspace configuration around it.
 3. Create `apps/api` and the initial database package.
 4. Configure environment files and deployment profiles.
 5. Configure EAS build settings and create a development build.
@@ -524,3 +537,20 @@ Negative:
 - Fastify: https://fastify.dev/docs/latest/
 - Solana developers: https://solana.com/developers
 - Pump.fun public docs: https://github.com/pump-fun/pump-public-docs
+- PumpPortal Data API: https://pumpportal.fun/data-api/real-time
+- PumpPortal FAQ: https://pumpportal.fun/FAQ
+- PumpPortal terms: https://pumpportal.fun/legal
+- Helius pricing: https://www.helius.dev/pricing
+- Helius WebSocket: https://www.helius.dev/docs/rpc/websocket
+- GeckoTerminal API documentation: https://api.geckoterminal.com/docs/v2
+- GeckoTerminal Solana DEX list: https://api.geckoterminal.com/api/v2/networks/solana/dexes
+- Birdeye pricing: https://data.birdeye.so/docs/guides/payment/pricing.md
+- Birdeye new listings: https://data.birdeye.so/docs/data-api/tokenmarket-list/get-defi-v2-tokens-new-listing.md
+- Birdeye terms: https://data.birdeye.so/docs/resources/terms.md
+- DEX Screener API reference: https://docs.dexscreener.com/api/reference.md
+- DEX Screener API terms: https://docs.dexscreener.com/api/api-terms-and-conditions.md
+- GMGN Agent API: https://docs.gmgn.ai/index/gmgn-agent-api
+- GMGN data API cooperation page: https://docs.gmgn.ai/index/cooperation-api-data-crawling-ip-whitelist
+- Axiom product site: https://axiom.trade/
+- Trojan on Solana documentation: https://docs.trojanonsolana.com/
+- Trojan Terminal documentation: https://docs.trojan.com/

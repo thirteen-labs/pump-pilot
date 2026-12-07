@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+const serverEnvironmentSchema = z.object({
+  DATABASE_URL: z.string().url(),
+  SOLANA_RPC_HTTP_URL: z.string().url(),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  MARKET_POLL_INTERVAL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
+});
+
+export function readServerConfig(
+  environment: NodeJS.ProcessEnv = process.env,
+) {
+  const result = serverEnvironmentSchema.safeParse(environment);
+  if (!result.success) {
+    const missing = result.error.issues
+      .map((issue) => issue.path.join('.'))
+      .join(', ');
+    throw new Error(`Invalid server configuration: ${missing}`);
+  }
+
+  const databaseUrl = new URL(result.data.DATABASE_URL);
+  if (databaseUrl.protocol !== 'postgres:' && databaseUrl.protocol !== 'postgresql:') {
+    throw new Error('DATABASE_URL must use the PostgreSQL protocol.');
+  }
+
+  const rpcUrl = new URL(result.data.SOLANA_RPC_HTTP_URL);
+  if (
+    rpcUrl.protocol !== 'https:' &&
+    !(rpcUrl.protocol === 'http:' && rpcUrl.hostname === 'localhost')
+  ) {
+    throw new Error('SOLANA_RPC_HTTP_URL must use HTTPS outside local development.');
+  }
+
+  return result.data;
+}

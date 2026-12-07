@@ -18,8 +18,8 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 3 | Core data model | Foundation | planned |
 | 4 | API foundation | Foundation | planned |
 | 5 | Authentication and sessions | Foundation | planned |
-| 6 | Mobile shell and navigation | Foundation | planned |
-| 7 | Market discovery worker | Market | planned |
+| 6 | Mobile shell and navigation | Foundation | in-progress |
+| 7 | Market discovery worker | Market | done |
 | 8 | Token scanner | Market | planned |
 | 9 | Token detail and scoring | Market | planned |
 | 10 | Wallet tracking | Market | planned |
@@ -42,15 +42,16 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 27 | Controlled live release | Operations | planned |
 | 28 | Privacy and legal surfaces | Deferred | planned |
 | 29 | Team workspaces | Deferred | dropped |
+| 30 | Settings appearance and About | Product | in-progress |
 
 ## Epics
 
 | Epic | Status rollup | Scope |
 |------|---------------|-------|
-| Foundation | 1 existing, 5 planned | [foundation.md](foundation.md) |
-| Market | 5 planned | [market.md](market.md) |
+| Foundation | 1 existing, 2 in-progress, 4 planned | [foundation.md](foundation.md) |
+| Market | 1 done, 4 planned | [market.md](market.md) |
 | Trading | 10 planned | [trading.md](trading.md) |
-| Product | 3 planned | [product.md](product.md) |
+| Product | 1 in-progress, 3 planned | [product.md](product.md) |
 | Operations | 3 planned | [operations.md](operations.md) |
 
 ## Deferred
