@@ -35,10 +35,10 @@ Manage a local appearance preference, static API details, and searchable product
 **Spec**: [0005](../specs/0005-settings-appearance-and-about.md)
 
 - [x] Design settings appearance and About (spec): `/architect settings appearance and About`
-- [ ] Build it: `/develop settings appearance and About`
-  - [ ] Persist and apply appearance modes across app surfaces, including loading and storage failures (**AC-1** to **AC-5**).
-  - [ ] Generate production license metadata and add the static About summary (**AC-6**, **AC-8**, **AC-9**).
-  - [ ] Add the searchable license screen and external link behavior (**AC-7**, **AC-10**).
+- [x] Build it: `/develop settings appearance and About`
+  - [x] Persist and apply appearance modes across app surfaces, including loading and storage failures (**AC-1** to **AC-5**).
+  - [x] Generate production license metadata and add the static About summary (**AC-6**, **AC-8**, **AC-9**).
+  - [x] Add the searchable license screen and external link behavior (**AC-7**, **AC-10**).
 - [ ] Verify it: `/check verify settings appearance and About`
 - [ ] Test it: `/test settings appearance and About`
 - [ ] Review it (fresh model): `/check review settings appearance and About`

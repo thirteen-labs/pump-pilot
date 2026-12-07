@@ -1,7 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Obsidian } from '@/constants/theme';
 import { ObsidianText } from '@/components/obsidian-text';
+import type { AppPalette } from '@/constants/theme';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 type ObsidianScreenHeadingProps = {
   title: string;
@@ -12,6 +13,7 @@ export function ObsidianScreenHeading({
   title,
   description,
 }: ObsidianScreenHeadingProps) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <View style={styles.container}>
       <ObsidianText accessibilityRole="header" variant="heading">
@@ -24,8 +26,10 @@ export function ObsidianScreenHeading({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: Obsidian.spacing.small,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return {
+    container: {
+      gap: palette.spacing.small,
+    },
+  };
+}

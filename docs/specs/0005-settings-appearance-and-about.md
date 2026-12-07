@@ -1,7 +1,7 @@
 # 0005. Settings Appearance and About
 
 **Date**: 2026-12-07
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

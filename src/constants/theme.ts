@@ -125,4 +125,55 @@ export const Obsidian = {
   },
 } as const;
 
+type ThemeColors = { readonly [K in keyof typeof Colors.dark]: string };
+
+export type AppPalette = {
+  colors: { [K in keyof typeof Obsidian.colors]: string } & {
+    onAccent: string;
+    selection: string;
+  };
+  fonts: typeof Obsidian.fonts;
+  spacing: typeof Obsidian.spacing;
+  radius: typeof Obsidian.radius;
+  type: typeof Obsidian.type;
+};
+
+function paletteFromColors(
+  colors: ThemeColors,
+  onAccent: string,
+  selection: string
+): AppPalette {
+  return {
+    ...Obsidian,
+    colors: {
+      background: colors.background,
+      raised: colors.backgroundElement,
+      surface: colors.backgroundElement,
+      surfaceEmphasis: colors.backgroundSelected,
+      accent: colors.accent,
+      lime: colors.accentSoft,
+      text: colors.text,
+      textSecondary: colors.textSecondary,
+      textMuted: colors.textMuted,
+      border: colors.border,
+      onAccent,
+      selection,
+    },
+  };
+}
+
+/** Default keeps the Obsidian look. Dark and Light use the shared Colors tokens. */
+export const Palettes: Record<'default' | 'dark' | 'light', AppPalette> = {
+  default: {
+    ...Obsidian,
+    colors: {
+      ...Obsidian.colors,
+      onAccent: Obsidian.colors.background,
+      selection: Obsidian.colors.raised,
+    },
+  },
+  dark: paletteFromColors(Colors.dark, Colors.dark.background, Colors.dark.backgroundSelected),
+  light: paletteFromColors(Colors.light, Colors.light.text, Colors.light.backgroundSelected),
+};
+
 export const MaxContentWidth = 800;

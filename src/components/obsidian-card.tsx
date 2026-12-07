@@ -2,7 +2,8 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ObsidianText } from '@/components/obsidian-text';
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 type SurfaceCardProps = PropsWithChildren<{
   emphasized?: boolean;
@@ -12,6 +13,7 @@ export function ObsidianSurface({
   children,
   emphasized = false,
 }: SurfaceCardProps) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <View style={[styles.card, emphasized && styles.emphasized]}>
       {children}
@@ -34,6 +36,7 @@ export function EmptyStateCard({
   description,
   emphasized = false,
 }: EmptyStateCardProps) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <ObsidianSurface emphasized={emphasized}>
       <View
@@ -53,29 +56,31 @@ export function EmptyStateCard({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    alignItems: 'flex-start',
-    backgroundColor: Obsidian.colors.surface,
-    borderColor: Obsidian.colors.border,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.card,
-    borderWidth: 1,
-    gap: Obsidian.spacing.section,
-    padding: Obsidian.spacing.card,
-  },
-  emphasized: {
-    backgroundColor: Obsidian.colors.surfaceEmphasis,
-  },
-  icon: {
-    alignItems: 'center',
-    backgroundColor: Obsidian.colors.raised,
-    borderColor: Obsidian.colors.border,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.card,
-    borderWidth: 1,
-    height: Obsidian.spacing.touchTarget,
-    justifyContent: 'center',
-    width: Obsidian.spacing.touchTarget,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return StyleSheet.create({
+    card: {
+      alignItems: 'flex-start',
+      backgroundColor: palette.colors.surface,
+      borderColor: palette.colors.border,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.card,
+      borderWidth: 1,
+      gap: palette.spacing.section,
+      padding: palette.spacing.card,
+    },
+    emphasized: {
+      backgroundColor: palette.colors.surfaceEmphasis,
+    },
+    icon: {
+      alignItems: 'center',
+      backgroundColor: palette.colors.raised,
+      borderColor: palette.colors.border,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.card,
+      borderWidth: 1,
+      height: palette.spacing.touchTarget,
+      justifyContent: 'center',
+      width: palette.spacing.touchTarget,
+    },
+  });
+}

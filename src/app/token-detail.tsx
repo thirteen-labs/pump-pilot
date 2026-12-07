@@ -4,10 +4,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { ObsidianActionLink } from '@/components/obsidian-action-link';
 import { EmptyStateCard } from '@/components/obsidian-card';
 import { ObsidianScreen } from '@/components/obsidian-screen';
-import { Obsidian } from '@/constants/theme';
+import { useAppearance } from '@/features/settings/appearance-provider';
 
 export default function TokenDetailScreen() {
   const { mintAddress } = useLocalSearchParams<{ mintAddress?: string }>();
+  const { palette } = useAppearance();
   const hasMintAddress = typeof mintAddress === 'string' && mintAddress.trim().length > 0;
 
   return (
@@ -20,9 +21,9 @@ export default function TokenDetailScreen() {
         }
         icon={
           <Search
-            color={Obsidian.colors.accent}
-            height={Obsidian.spacing.icon}
-            width={Obsidian.spacing.icon}
+            color={palette.colors.accent}
+            height={palette.spacing.icon}
+            width={palette.spacing.icon}
           />
         }
         title="Token details are unavailable."

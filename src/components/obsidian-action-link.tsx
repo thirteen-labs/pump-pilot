@@ -1,9 +1,11 @@
-import { ArrowRight } from 'iconoir-react-native';
 import { Link, type Href } from 'expo-router';
-import { Pressable, StyleSheet } from 'react-native';
+import { ArrowRight } from 'iconoir-react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ObsidianText } from '@/components/obsidian-text';
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import { useAppearance } from '@/features/settings/appearance-provider';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 type ObsidianActionLinkProps = {
   href: Href;
@@ -11,6 +13,8 @@ type ObsidianActionLinkProps = {
 };
 
 export function ObsidianActionLink({ href, label }: ObsidianActionLinkProps) {
+  const styles = usePaletteStyles(createStyles);
+  const { palette } = useAppearance();
   return (
     <Link asChild href={href}>
       <Pressable
@@ -21,31 +25,37 @@ export function ObsidianActionLink({ href, label }: ObsidianActionLinkProps) {
         <ObsidianText style={styles.label} variant="label">
           {label}
         </ObsidianText>
-        <ArrowRight
-          accessible={false}
-          color={Obsidian.colors.background}
-          height={Obsidian.spacing.icon}
-          width={Obsidian.spacing.icon}
-        />
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <ArrowRight
+            color={palette.colors.onAccent}
+            height={palette.spacing.icon}
+            width={palette.spacing.icon}
+          />
+        </View>
       </Pressable>
     </Link>
   );
 }
 
-const styles = StyleSheet.create({
-  button: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: Obsidian.colors.lime,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.status,
-    flexDirection: 'row',
-    gap: Obsidian.spacing.small,
-    justifyContent: 'center',
-    minHeight: Obsidian.spacing.touchTarget,
-    paddingHorizontal: Obsidian.spacing.card,
-  },
-  label: {
-    color: Obsidian.colors.background,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return StyleSheet.create({
+    button: {
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      backgroundColor: palette.colors.lime,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.status,
+      flexDirection: 'row',
+      gap: palette.spacing.small,
+      justifyContent: 'center',
+      minHeight: palette.spacing.touchTarget,
+      paddingHorizontal: palette.spacing.card,
+    },
+    label: {
+      color: palette.colors.onAccent,
+    },
+  });
+}

@@ -1,9 +1,11 @@
 import type { PropsWithChildren } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView } from 'react-native';
 
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 export function ObsidianScreen({ children }: PropsWithChildren) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <ScrollView
       contentContainerStyle={styles.content}
@@ -15,16 +17,18 @@ export function ObsidianScreen({ children }: PropsWithChildren) {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Obsidian.colors.background,
-  },
-  content: {
-    flexGrow: 1,
-    gap: Obsidian.spacing.section,
-    paddingHorizontal: Obsidian.spacing.screen,
-    paddingTop: Obsidian.spacing.large,
-    paddingBottom: Obsidian.spacing.large,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return {
+    screen: {
+      flex: 1,
+      backgroundColor: palette.colors.background,
+    },
+    content: {
+      flexGrow: 1,
+      gap: palette.spacing.section,
+      paddingHorizontal: palette.spacing.screen,
+      paddingTop: palette.spacing.large,
+      paddingBottom: palette.spacing.large,
+    },
+  };
+}

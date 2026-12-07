@@ -5,9 +5,13 @@ import { ObsidianSurface } from '@/components/obsidian-card';
 import { ObsidianScreen } from '@/components/obsidian-screen';
 import { ObsidianStatusLabel } from '@/components/obsidian-status-label';
 import { ObsidianText } from '@/components/obsidian-text';
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import { useAppearance } from '@/features/settings/appearance-provider';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 export default function AiBotScreen() {
+  const { palette } = useAppearance();
+  const styles = usePaletteStyles(createStyles);
   return (
     <ObsidianScreen>
       <ObsidianSurface emphasized>
@@ -21,9 +25,9 @@ export default function AiBotScreen() {
           style={styles.icon}
         >
           <Sparks
-            color={Obsidian.colors.accent}
-            height={Obsidian.spacing.icon}
-            width={Obsidian.spacing.icon}
+            color={palette.colors.accent}
+            height={palette.spacing.icon}
+            width={palette.spacing.icon}
           />
         </View>
         <ObsidianText accessibilityRole="header" variant="heading">
@@ -34,21 +38,23 @@ export default function AiBotScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  statusRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Obsidian.spacing.small,
-  },
-  icon: {
-    alignItems: 'center',
-    backgroundColor: Obsidian.colors.raised,
-    borderColor: Obsidian.colors.border,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.card,
-    borderWidth: 1,
-    height: Obsidian.spacing.touchTarget,
-    justifyContent: 'center',
-    width: Obsidian.spacing.touchTarget,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return StyleSheet.create({
+    statusRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: palette.spacing.small,
+    },
+    icon: {
+      alignItems: 'center',
+      backgroundColor: palette.colors.raised,
+      borderColor: palette.colors.border,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.card,
+      borderWidth: 1,
+      height: palette.spacing.touchTarget,
+      justifyContent: 'center',
+      width: palette.spacing.touchTarget,
+    },
+  });
+}

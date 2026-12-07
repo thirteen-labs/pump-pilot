@@ -6,7 +6,7 @@
 
 An Expo SDK 58 app already provides a root layout, basic home screen, theme hooks, and shared themed components.
 
-**Done when:** the existing app remains runnable at the repository root while workspace configuration is added around it.
+**Done when:** the existing app remains runnable at the repository root as the single npm project.
 
 Code in `src/app/`, `src/components/`, `src/constants/`, and `src/hooks/`.
 

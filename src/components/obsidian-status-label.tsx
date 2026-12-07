@@ -1,7 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Obsidian } from '@/constants/theme';
 import { ObsidianText } from '@/components/obsidian-text';
+import type { AppPalette } from '@/constants/theme';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 type ObsidianStatusLabelProps = {
   label: string;
@@ -12,6 +13,7 @@ export function ObsidianStatusLabel({
   label,
   tone = 'primary',
 }: ObsidianStatusLabelProps) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <View style={styles.container}>
       <ObsidianText variant={tone === 'primary' ? 'label' : 'supporting'}>
@@ -21,17 +23,19 @@ export function ObsidianStatusLabel({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'flex-start',
-    backgroundColor: Obsidian.colors.raised,
-    borderColor: Obsidian.colors.border,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.status,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 32,
-    paddingHorizontal: Obsidian.spacing.card,
-    paddingVertical: Obsidian.spacing.small,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return StyleSheet.create({
+    container: {
+      alignSelf: 'flex-start',
+      backgroundColor: palette.colors.raised,
+      borderColor: palette.colors.border,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.status,
+      borderWidth: 1,
+      justifyContent: 'center',
+      minHeight: 32,
+      paddingHorizontal: palette.spacing.card,
+      paddingVertical: palette.spacing.small,
+    },
+  });
+}

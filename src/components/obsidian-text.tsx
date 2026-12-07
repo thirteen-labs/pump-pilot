@@ -1,6 +1,7 @@
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { Text, type TextProps } from 'react-native';
 
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 export type ObsidianTextVariant =
   | 'heading'
@@ -19,44 +20,47 @@ export function ObsidianText({
   variant = 'body',
   ...props
 }: ObsidianTextProps) {
+  const styles = usePaletteStyles(createStyles);
   return <Text {...props} style={[styles[variant], style]} />;
 }
 
-const styles = StyleSheet.create({
-  heading: {
-    color: Obsidian.colors.text,
-    fontFamily: Obsidian.fonts.semibold,
-    fontSize: Obsidian.type.title,
-    lineHeight: Obsidian.type.title + Obsidian.spacing.small,
-  },
-  body: {
-    color: Obsidian.colors.text,
-    fontFamily: Obsidian.fonts.regular,
-    fontSize: Obsidian.type.body,
-    lineHeight: Obsidian.type.body + Obsidian.spacing.medium,
-  },
-  bodySecondary: {
-    color: Obsidian.colors.textSecondary,
-    fontFamily: Obsidian.fonts.regular,
-    fontSize: Obsidian.type.body,
-    lineHeight: Obsidian.type.body + Obsidian.spacing.medium,
-  },
-  supporting: {
-    color: Obsidian.colors.textSecondary,
-    fontFamily: Obsidian.fonts.regular,
-    fontSize: Obsidian.type.supporting,
-    lineHeight: Obsidian.type.supporting + Obsidian.spacing.small,
-  },
-  label: {
-    color: Obsidian.colors.text,
-    fontFamily: Obsidian.fonts.semibold,
-    fontSize: Obsidian.type.supporting,
-    lineHeight: Obsidian.type.supporting + Obsidian.spacing.small,
-  },
-  muted: {
-    color: Obsidian.colors.textMuted,
-    fontFamily: Obsidian.fonts.medium,
-    fontSize: Obsidian.type.supporting,
-    lineHeight: Obsidian.type.supporting + Obsidian.spacing.small,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return {
+    heading: {
+      color: palette.colors.text,
+      fontFamily: palette.fonts.semibold,
+      fontSize: palette.type.title,
+      lineHeight: palette.type.title + palette.spacing.small,
+    },
+    body: {
+      color: palette.colors.text,
+      fontFamily: palette.fonts.regular,
+      fontSize: palette.type.body,
+      lineHeight: palette.type.body + palette.spacing.medium,
+    },
+    bodySecondary: {
+      color: palette.colors.textSecondary,
+      fontFamily: palette.fonts.regular,
+      fontSize: palette.type.body,
+      lineHeight: palette.type.body + palette.spacing.medium,
+    },
+    supporting: {
+      color: palette.colors.textSecondary,
+      fontFamily: palette.fonts.regular,
+      fontSize: palette.type.supporting,
+      lineHeight: palette.type.supporting + palette.spacing.small,
+    },
+    label: {
+      color: palette.colors.text,
+      fontFamily: palette.fonts.semibold,
+      fontSize: palette.type.supporting,
+      lineHeight: palette.type.supporting + palette.spacing.small,
+    },
+    muted: {
+      color: palette.colors.textMuted,
+      fontFamily: palette.fonts.medium,
+      fontSize: palette.type.supporting,
+      lineHeight: palette.type.supporting + palette.spacing.small,
+    },
+  };
+}

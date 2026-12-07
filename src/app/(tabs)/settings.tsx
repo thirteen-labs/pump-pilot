@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import {
   Bell,
   Lock,
@@ -6,13 +7,20 @@ import {
   WifiOff,
 } from 'iconoir-react-native';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ObsidianSurface } from '@/components/obsidian-card';
 import { ObsidianScreen } from '@/components/obsidian-screen';
 import { ObsidianStatusLabel } from '@/components/obsidian-status-label';
 import { ObsidianText } from '@/components/obsidian-text';
-import { Obsidian } from '@/constants/theme';
+import type { AppPalette } from '@/constants/theme';
+import {
+  APPEARANCE_LABELS,
+  APPEARANCE_MODES,
+  type AppearanceMode,
+} from '@/features/settings/appearance';
+import { useAppearance } from '@/features/settings/appearance-provider';
+import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
 type SettingsRowProps = {
   icon: ReactNode;
@@ -21,6 +29,7 @@ type SettingsRowProps = {
 };
 
 function SettingsRow({ icon, label, value }: SettingsRowProps) {
+  const styles = usePaletteStyles(createStyles);
   return (
     <View style={styles.row}>
       <View
@@ -40,9 +49,80 @@ function SettingsRow({ icon, label, value }: SettingsRowProps) {
   );
 }
 
+type AppearanceOptionProps = {
+  mode: AppearanceMode;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: (mode: AppearanceMode) => void;
+};
+
+function AppearanceOption({
+  mode,
+  selected,
+  disabled,
+  onSelect,
+}: AppearanceOptionProps) {
+  const styles = usePaletteStyles(createStyles);
+  return (
+    <Pressable
+      accessibilityLabel={APPEARANCE_LABELS[mode]}
+      accessibilityRole="radio"
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
+      onPress={() => onSelect(mode)}
+      style={styles.option}
+    >
+      <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+        {selected ? <View style={styles.radioInner} /> : null}
+      </View>
+      <ObsidianText variant="body">{APPEARANCE_LABELS[mode]}</ObsidianText>
+    </Pressable>
+  );
+}
+
 export default function SettingsScreen() {
+  const styles = usePaletteStyles(createStyles);
+  const { palette, mode, isSaving, readError, saveError, selectMode } = useAppearance();
+  const error = saveError ?? readError;
+
   return (
     <ObsidianScreen>
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Appearance
+        </ObsidianText>
+        <ObsidianSurface>
+          <View style={styles.optionsGrid}>
+            {APPEARANCE_MODES.map((option) => (
+              <AppearanceOption
+                key={option}
+                mode={option}
+                onSelect={(next) => void selectMode(next)}
+                disabled={isSaving}
+                selected={mode === option}
+              />
+            ))}
+          </View>
+          {isSaving ? (
+            <View style={styles.savingRow}>
+              <ActivityIndicator color={palette.colors.accent} size="small" />
+              <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+                Saving appearance
+              </ObsidianText>
+            </View>
+          ) : null}
+          {error ? (
+            <ObsidianText
+              accessibilityLiveRegion="assertive"
+              style={styles.error}
+              variant="supporting"
+            >
+              {error}
+            </ObsidianText>
+          ) : null}
+        </ObsidianSurface>
+      </View>
+
       <ObsidianSurface emphasized>
         <View style={styles.statusRow}>
           <ObsidianStatusLabel label="Paper mode" />
@@ -64,9 +144,9 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={
               <Bell
-                color={Obsidian.colors.accent}
-                height={Obsidian.spacing.icon}
-                width={Obsidian.spacing.icon}
+                color={palette.colors.accent}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
               />
             }
             label="Push alerts"
@@ -76,9 +156,9 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={
               <WifiOff
-                color={Obsidian.colors.textMuted}
-                height={Obsidian.spacing.icon}
-                width={Obsidian.spacing.icon}
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
               />
             }
             label="Risk notifications"
@@ -95,9 +175,9 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={
               <Wallet
-                color={Obsidian.colors.accent}
-                height={Obsidian.spacing.icon}
-                width={Obsidian.spacing.icon}
+                color={palette.colors.accent}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
               />
             }
             label="Wallet"
@@ -107,9 +187,9 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={
               <ShieldCheck
-                color={Obsidian.colors.textMuted}
-                height={Obsidian.spacing.icon}
-                width={Obsidian.spacing.icon}
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
               />
             }
             label="Account"
@@ -119,9 +199,9 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={
               <Lock
-                color={Obsidian.colors.textMuted}
-                height={Obsidian.spacing.icon}
-                width={Obsidian.spacing.icon}
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
               />
             }
             label="Data storage"
@@ -136,49 +216,118 @@ export default function SettingsScreen() {
           Version 1.0.0
         </ObsidianText>
       </View>
+
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          About App
+        </ObsidianText>
+        <ObsidianSurface>
+          <ObsidianText variant="bodySecondary">
+            Market API: GET /api/tokens
+          </ObsidianText>
+          <ObsidianText selectable variant="bodySecondary">
+            Token details: GET /api/tokens/:mint
+          </ObsidianText>
+          <ObsidianText variant="bodySecondary">Solana RPC provider</ObsidianText>
+          <View style={styles.divider} />
+          <Link href="/licenses" asChild>
+            <Pressable accessibilityRole="link" style={styles.licenseLink}>
+              <ObsidianText variant="label">Licenses</ObsidianText>
+            </Pressable>
+          </Link>
+        </ObsidianSurface>
+      </View>
     </ObsidianScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  statusRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Obsidian.spacing.small,
-  },
-  section: {
-    gap: Obsidian.spacing.small,
-  },
-  sectionTitle: {
-    paddingHorizontal: Obsidian.spacing.small,
-  },
-  row: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: Obsidian.spacing.medium,
-  },
-  rowIcon: {
-    alignItems: 'center',
-    backgroundColor: Obsidian.colors.raised,
-    borderColor: Obsidian.colors.border,
-    borderCurve: 'continuous',
-    borderRadius: Obsidian.radius.card,
-    borderWidth: 1,
-    height: Obsidian.spacing.touchTarget,
-    justifyContent: 'center',
-    width: Obsidian.spacing.touchTarget,
-  },
-  rowContent: {
-    flex: 1,
-    gap: Obsidian.spacing.small,
-  },
-  divider: {
-    backgroundColor: Obsidian.colors.border,
-    height: 1,
-  },
-  footer: {
-    alignItems: 'center',
-    gap: Obsidian.spacing.small,
-    paddingTop: Obsidian.spacing.small,
-  },
-});
+function createStyles(palette: AppPalette) {
+  return StyleSheet.create({
+    statusRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: palette.spacing.small,
+    },
+    section: {
+      gap: palette.spacing.small,
+    },
+    sectionTitle: {
+      paddingHorizontal: palette.spacing.small,
+    },
+    optionsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+    },
+    option: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: palette.spacing.medium,
+      minHeight: palette.spacing.touchTarget,
+      paddingHorizontal: palette.spacing.small,
+      width: '50%',
+    },
+    savingRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: palette.spacing.small,
+      minHeight: palette.spacing.touchTarget,
+      paddingHorizontal: palette.spacing.small,
+    },
+    error: {
+      color: palette.colors.text,
+      paddingHorizontal: palette.spacing.small,
+    },
+    radioOuter: {
+      alignItems: 'center',
+      borderColor: palette.colors.border,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 20,
+      justifyContent: 'center',
+      width: 20,
+    },
+    radioOuterSelected: {
+      borderColor: palette.colors.accent,
+    },
+    radioInner: {
+      backgroundColor: palette.colors.accent,
+      borderRadius: 999,
+      height: 10,
+      width: 10,
+    },
+    licenseLink: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: palette.spacing.touchTarget,
+    },
+    row: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: palette.spacing.medium,
+    },
+    rowIcon: {
+      alignItems: 'center',
+      backgroundColor: palette.colors.raised,
+      borderColor: palette.colors.border,
+      borderCurve: 'continuous',
+      borderRadius: palette.radius.card,
+      borderWidth: 1,
+      height: palette.spacing.touchTarget,
+      justifyContent: 'center',
+      width: palette.spacing.touchTarget,
+    },
+    rowContent: {
+      flex: 1,
+      gap: palette.spacing.small,
+    },
+    divider: {
+      backgroundColor: palette.colors.border,
+      height: 1,
+    },
+    footer: {
+      alignItems: 'center',
+      gap: palette.spacing.small,
+      paddingTop: palette.spacing.small,
+    },
+  });
+}
