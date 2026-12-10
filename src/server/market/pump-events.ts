@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { encodeBase58 } from './pump-pda';
 import { PUMP_CREATE_EVENT_DISCRIMINATOR, PUMP_PROGRAM_ADDRESS } from './pump-program';
 
 export interface CreatedTokenEvent {
@@ -17,8 +18,6 @@ export interface CreatedTokenEvent {
   metadataUri: string;
   createdAtSeconds: string;
 }
-
-const base58Alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 function decodeBase64(value: string): Buffer {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
@@ -52,21 +51,7 @@ function readPublicKey(payload: Buffer, offset: { value: number }): string {
   }
   const bytes = payload.subarray(offset.value, end);
   offset.value = end;
-
-  let value = BigInt(`0x${bytes.toString('hex')}`);
-  let encoded = '';
-  while (value > 0n) {
-    const remainder = Number(value % 58n);
-    encoded = base58Alphabet[remainder] + encoded;
-    value /= 58n;
-  }
-
-  let leadingZeroes = 0;
-  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) {
-    leadingZeroes += 1;
-  }
-
-  return `${'1'.repeat(leadingZeroes)}${encoded}`;
+  return encodeBase58(bytes);
 }
 
 function skipBytes(payload: Buffer, offset: { value: number }, count: number): void {

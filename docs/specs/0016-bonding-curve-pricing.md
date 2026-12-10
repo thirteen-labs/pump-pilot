@@ -26,7 +26,7 @@ Spot price is the virtual-reserve ratio — the bonding curve's own marginal pri
 
 ## Follow-up
 
-- [ ] Backfill bonding curves for pre-0002 rows. Deriving the PDA was not verified in this session, so no address is guessed; verify the derivation against a known curve first, or re-derive from stored create signatures.
+- [x] Backfill bonding curves for pre-0002 rows. The PDA derivation (`["bonding-curve", mint]`, bump search with Ed25519 off-curve check, `src/server/market/pump-pda.ts`) was first verified to reproduce STARSHIP's CreateEvent curve, then `npm run db:backfill-bonding-curves` derived, RPC-verified (Pump owner + readable reserves), and wrote curves for legacy rows. Dry-run supported; safe to re-run.
 - [ ] Detect curve completion/graduation so migrated tokens stop reporting a bonding-curve spot price.
 - [ ] Model real Pump.fun swap fees and price impact (feature #20) before paper fills claim realism.
 - [ ] Consider storing periodic reserve snapshots if price history is ever needed; the endpoint is live-only today.

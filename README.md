@@ -89,6 +89,7 @@ npx tsc --noEmit     # strict typecheck
 npm run test:logic   # Vitest logic suites
 npx expo-doctor      # dependency/config check
 npm run db:migrate   # apply drizzle/0001_market_discovery.sql + 0002_bonding_curve.sql
+npm run db:backfill-bonding-curves -- --dry-run  # backfill pre-0002 rows with PDA-derived, RPC-verified bonding curves
 npm run server:build # expo export --platform web
 npm run server:start # run the Node server and market worker
 ```
@@ -117,4 +118,4 @@ Keep non-route code outside `src/app/`.
 
 ## Status
 
-Verified on 2026-12-10: lint, strict typecheck, 107 Vitest tests (16 files), `expo-doctor` (20/20), server export (6 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, and price rate-limit smoke checks. The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, and the on-device paper wallet/ledger with spot-estimate execution shipped this session. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.
+Verified on 2026-12-10: lint, strict typecheck, 113 Vitest tests (17 files), `expo-doctor` (20/20), server export (6 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, price rate-limit, and bonding-curve backfill smoke checks. The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, and the on-device paper wallet/ledger with spot-estimate execution shipped this session. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.

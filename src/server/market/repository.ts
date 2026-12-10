@@ -1,4 +1,4 @@
-import { and, count, desc, eq, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 import type { MarketToken } from '@/features/market/contracts';
 import type { MarketDatabase } from '../database/client';
 import { marketEvents, marketTokens, workerCheckpoints } from '../database/schema';
@@ -168,6 +168,41 @@ export async function countMarketTokensByCreator(
     .from(marketTokens)
     .where(eq(marketTokens.creator, creator));
   return row?.value ?? 0;
+}
+
+/**
+ * Mints ingested before bonding-curve capture (migration 0002) whose
+ * curve is still unknown. Used by the backfill script.
+ */
+export async function listMarketTokenMintsMissingBondingCurve(
+  db: MarketDatabase,
+  limit: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ mint: marketTokens.mint })
+    .from(marketTokens)
+    .where(isNull(marketTokens.bondingCurve))
+    .orderBy(desc(marketTokens.firstSeenAt), desc(marketTokens.mint))
+    .limit(limit);
+  return rows.map((row) => row.mint);
+}
+
+/**
+ * Records a verified bonding curve for a token that has none yet.
+ * The `isNull` guard keeps a concurrent backfill/worker insert from
+ * overwriting a curve already stored.
+ */
+export async function setMarketTokenBondingCurveIfMissing(
+  db: MarketDatabase,
+  mint: string,
+  bondingCurve: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(marketTokens)
+    .set({ bondingCurve })
+    .where(and(eq(marketTokens.mint, mint), isNull(marketTokens.bondingCurve)))
+    .returning({ mint: marketTokens.mint });
+  return rows.length > 0;
 }
 
 export async function getMarketToken(
