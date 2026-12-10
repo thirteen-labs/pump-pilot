@@ -59,7 +59,7 @@ Provide secure sign up, sign in, refresh, sign out, and session recovery for one
 
 - [x] Design authentication and sessions (spec): `/architect authentication and sessions` (spec [0017](../specs/0017-authentication-service.md): self-hosted email+password per spec 0010, scrypt hashes, opaque rotating tokens, dev-outbox mailer until a real provider is configured)
 - [x] Build the auth service: register, email verification, sign in, refresh rotation with reuse detection, session list/revoke, sign out, password reset — 12 routes under `src/app/api/auth/**`, migration `0003_auth.sql`. Verified by unit tests plus a 30-check live smoke against the local DB (`work/smoke-auth.mjs`).
-- [ ] Build it: the mobile screens and secure storage are feature #31 and consume `src/features/auth/contracts.ts` unchanged.
+- [x] Build it: the mobile screens and secure storage are feature #31 and consume `src/features/auth/contracts.ts` unchanged. Shipped 2026-12-10: `(auth)` route group + `/sessions` + `/auth/reset` landing, SecureStore-backed session storage, hydration/refresh, route guard, Settings account row. Session survives restart via stored refresh token; sign-out clears storage + query cache. Verified by logic tests and a live client-layer smoke (`work/smoke-auth-client.ts`); on-device tap-through pending a development build.
 
 ### 6. Mobile shell and navigation · in-progress
 
@@ -89,10 +89,10 @@ Build the mobile account entry, verification, recovery, and session management s
 **Spec**: [0010](../specs/0010-authentication-screens.md)
 
 - [x] Design sign in and session screens (spec): `/architect sign in and session screens`
-- [ ] Build it: `/develop sign in and session screens`
-  - [ ] Add the auth route group, session hydration, route guards, sign in, account creation, and email verification (**AC-1** to **AC-3**, **AC-5**, **AC-6**, **AC-9**, **AC-10**).
-  - [ ] Add account recovery, reset link handling, and safe error states (**AC-4**, **AC-5**, **AC-10**, **AC-11**).
-  - [ ] Add Settings entry, protected session list, remote revocation, sign out, and session cleanup (**AC-6** to **AC-11**).
+- [x] Build it: `/develop sign in and session screens` (spec [0010](../specs/0010-authentication-screens.md) steps 2–4)
+  - [x] Add the auth route group, session hydration, route guards, sign in, account creation, and email verification (**AC-1** to **AC-3**, **AC-5**, **AC-6**, **AC-9**, **AC-10**). `src/app/(auth)/{sign-in,create-account,verify-email}.tsx`, `AuthProvider` hydration + root `AuthGuard`, SecureStore session storage (`src/features/auth/`).
+  - [x] Add account recovery, reset link handling, and safe error states (**AC-4**, **AC-5**, **AC-10**, **AC-11**). `recover-account` + `reset-password` + `/auth/reset` landing; token held in memory only, stripped from the route on arrival; generic copy per the spec error table (`src/features/auth/client.ts`).
+  - [x] Add Settings entry, protected session list, remote revocation, sign out, and session cleanup (**AC-6** to **AC-11**). Settings Account row → Sign in / Sessions; `/sessions` guarded, confirmation panels, server-confirmed-only removal and sign-out; query cache cleared when the session ends.
 - [ ] Verify it: `/check verify sign in and session screens`
 - [ ] Test it: `/test sign in and session screens`
 - [ ] Review it (fresh model): `/check review sign in and session screens`
@@ -110,7 +110,7 @@ Show service health, device connectivity, and sanitized personal activity in one
 - [ ] Build it: `/develop Status center`
   - [x] Add public health aggregation and safe component probes (**AC-2**, **AC-10**, **AC-11**). `GET /api/health/status` returns API/database/market-worker/Solana RPC states with a 3s probe deadline and per-caller rate limiting; no raw errors are exposed.
   - [x] Build the Status route with device connectivity, API reachability, refresh lifecycle, and explicit states (**AC-1**, **AC-3**, **AC-7**, **AC-8**). `/status` screen: Server + Network sections, 30s foreground refresh, retained-but-stale values after a failed refresh.
-  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Authentication (#5 service) now exists; still blocked on the owning signal/execution/risk event contracts that would feed the activity stream; the screen shows a sign-in-required state.
+  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Authentication now exists end to end (#5 service + #31 screens shipped 2026-12-10); still blocked on the owning signal/execution/risk event contracts that would feed the activity stream; the screen shows a sign-in-required state.
   - [ ] Link Status from Settings and handle partial failures, stale data, and privacy boundaries (**AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**). Settings link, partial-failure and stale handling done; auth-failure clearing waits on the Activity feed.
 - [ ] Verify it: `/check verify Status center`
 - [ ] Test it: `/test Status center`

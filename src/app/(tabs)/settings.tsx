@@ -19,6 +19,7 @@ import {
   APPEARANCE_MODES,
   type AppearanceMode,
 } from '@/features/settings/appearance';
+import { useAuth } from '@/features/auth/auth-provider';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
@@ -83,6 +84,7 @@ function AppearanceOption({
 export default function SettingsScreen() {
   const styles = usePaletteStyles(createStyles);
   const { palette, mode, isSaving, readError, saveError, selectMode } = useAppearance();
+  const auth = useAuth();
   const error = saveError ?? readError;
 
   return (
@@ -184,17 +186,55 @@ export default function SettingsScreen() {
             value="No wallet connected"
           />
           <View style={styles.divider} />
-          <SettingsRow
-            icon={
-              <ShieldCheck
-                color={palette.colors.textMuted}
-                height={palette.spacing.icon}
-                width={palette.spacing.icon}
-              />
-            }
-            label="Account"
-            value="Authentication not configured"
-          />
+          {auth.status === 'signed-in' && auth.user ? (
+            <Link href="/sessions" asChild>
+              <Pressable accessibilityLabel="Account sessions" accessibilityRole="link" style={styles.statusLink}>
+                <View aria-hidden style={styles.rowIcon}>
+                  <ShieldCheck
+                    color={palette.colors.textMuted}
+                    height={palette.spacing.icon}
+                    width={palette.spacing.icon}
+                  />
+                </View>
+                <View style={styles.rowContent}>
+                  <ObsidianText variant="label">Account</ObsidianText>
+                  <ObsidianText selectable variant="supporting">
+                    {auth.user.email}
+                  </ObsidianText>
+                </View>
+                <ObsidianText variant="label">Sessions</ObsidianText>
+              </Pressable>
+            </Link>
+          ) : auth.status === 'hydrating' ? (
+            <SettingsRow
+              icon={
+                <ShieldCheck
+                  color={palette.colors.textMuted}
+                  height={palette.spacing.icon}
+                  width={palette.spacing.icon}
+                />
+              }
+              label="Account"
+              value="Checking…"
+            />
+          ) : (
+            <Link href="/(auth)/sign-in" asChild>
+              <Pressable accessibilityLabel="Sign in" accessibilityRole="link" style={styles.statusLink}>
+                <View aria-hidden style={styles.rowIcon}>
+                  <ShieldCheck
+                    color={palette.colors.textMuted}
+                    height={palette.spacing.icon}
+                    width={palette.spacing.icon}
+                  />
+                </View>
+                <View style={styles.rowContent}>
+                  <ObsidianText variant="label">Account</ObsidianText>
+                  <ObsidianText variant="supporting">Sign in to manage sessions</ObsidianText>
+                </View>
+                <ObsidianText variant="label">Sign in</ObsidianText>
+              </Pressable>
+            </Link>
+          )}
           <View style={styles.divider} />
           <SettingsRow
             icon={

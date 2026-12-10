@@ -1796,6 +1796,12 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
+    "name": "expo-secure-store",
+    "version": "58.0.4",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
     "name": "expo-server",
     "version": "58.1.1",
     "license": "MIT",

@@ -1,8 +1,8 @@
 # Pump Pilot
 
-An Android-first Solana trading cockpit built with Expo. The repository contains the mobile shell, a read-only market discovery pipeline (a background worker records new Pump.fun tokens in PostgreSQL and read-only API routes expose them), a public Status center, explainable token discovery signals, and an on-device paper-trading account (wallet plus FIFO ledger).
+An Android-first Solana trading cockpit built with Expo. The repository contains the mobile shell, a read-only market discovery pipeline (a background worker records new Pump.fun tokens in PostgreSQL and read-only API routes expose them), a public Status center, explainable token discovery signals, an on-device paper-trading account (wallet plus FIFO ledger), and self-hosted email-and-password authentication (service plus sign-in/session screens).
 
-> Live trading, bot controls and authentication are **not** implemented yet. Paper funds live only on the device and never move real SOL. Paper quotes execute locally at a live bonding-curve spot estimate with zero swap fee (stated in the UI) when the token's curve is recorded, and show an explicit unavailable state otherwise — prices are never invented. Screens show empty or unavailable states instead of fabricated balances or prices.
+> Live trading and bot controls are **not** implemented yet. Authentication is implemented end to end (self-hosted service per spec 0017, screens per spec 0010, rotating refresh tokens in SecureStore), but email is delivered through a local dev outbox until a real mail provider is configured. Paper funds live only on the device and never move real SOL. Paper quotes execute locally at a live bonding-curve spot estimate with zero swap fee (stated in the UI) when the token's curve is recorded, and show an explicit unavailable state otherwise — prices are never invented. Screens show empty or unavailable states instead of fabricated balances or prices.
 
 ## Stack
 
@@ -107,15 +107,17 @@ src/
   app/                 Routes and layouts only
     api/               File-based API routes
     (tabs)/            Five main tabs
+    (auth)/            Sign in, create account, verify email, recover, reset screens
   components/          Shared Obsidian UI components
   constants/           Theme tokens
   features/market/     Client-side API contracts, fetchers, discovery signals and spot-price quotes
   features/portfolio/  On-device paper wallet, FIFO ledger and account hook
   features/status/     Public status contracts and fetcher
-  server/              Config, database, Solana RPC, event decoding, worker and status probes
+  features/auth/       Auth client, SecureStore session storage, auth provider and route guards
+  server/              Config, database, Solana RPC, event decoding, worker, status probes and auth service
 drizzle/               SQL migration
 scripts/               Migration and server bootstrap
-tests/market/          Logic tests
+tests/                 Logic tests (market, portfolio, status, auth)
 docs/scope/            Living feature scope and progress
 docs/specs/            Architecture and feature decisions
 ```
@@ -124,4 +126,4 @@ Keep non-route code outside `src/app/`.
 
 ## Status
 
-Verified on 2026-12-10: lint, strict typecheck, 128 Vitest tests (19 files), `expo-doctor` (20/20), server export (18 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, price rate-limit, bonding-curve backfill, and full auth-flow smoke checks (register → verify → sign-in → refresh rotation/reuse → session revocation → password reset). The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, the on-device paper wallet/ledger with spot-estimate execution, and the self-hosted authentication service (spec 0017: email + password, verified email, rotating refresh sessions, password reset; local dev mail via `AUTH_DEV_OUTBOX_PATH`) shipped this session. Mobile sign-in screens (#31) are the remaining auth consumer. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.
+Verified on 2026-12-10: lint, strict typecheck, 148 Vitest tests (22 files), `expo-doctor` (20/20), server export (18 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, price rate-limit, bonding-curve backfill, full auth-flow smoke checks (register → verify → sign-in → refresh rotation/reuse → session revocation → password reset), and a client-layer smoke (`work/smoke-auth-client.ts`) exercising the real screen data path. The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, the on-device paper wallet/ledger with spot-estimate execution, and authentication end to end (spec 0017 service: email + password, verified email, rotating refresh sessions, password reset, local dev mail via `AUTH_DEV_OUTBOX_PATH`; #31 screens: sign in, create account, verify email, recover/reset, guarded `/sessions`, tokens in SecureStore) shipped this session. Remaining for auth: a real email provider + public app-link host, `/check verify` for #31, and on-device Android verification (SecureStore needs a development build). No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.

@@ -1,7 +1,7 @@
 # 0010. Sign in and session screens
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Implemented (screens, 2026-12-10) against the spec [0017](0017-authentication-service.md) service; on-device verification pending
 
 ## Summary
 
@@ -211,6 +211,8 @@ Use the project Tracer Bullet approach. The first usable path should create an a
 3. Add recovery request and reset screens, app link ingestion, token removal from route history, and web fallback with the generic response behavior. Satisfies **AC-4**, **AC-5**, and **AC-11**.
 4. Update the Settings account row, add the protected session list and revoke confirmations, and implement sign out and unknown result refresh behavior. Satisfies **AC-6**, **AC-7**, **AC-8**, **AC-9**, **AC-10**, and **AC-11**.
 
+**Implementation note (2026-12-10)**: steps 2–4 are built. Routes live in `src/app/(auth)/` plus `/auth/reset` (link landing) and `/sessions`; `src/features/auth/` owns the client, SecureStore-backed session storage (memory-only on web), hydration/refresh, and the route guard in `src/app/_layout.tsx`. The challenge ID, reset token, and pending destination stay in memory only; the guard is the single owner of the post-sign-in replace. Verified by 20 new logic tests (148 total), a 14-check live client smoke (`work/smoke-auth-client.ts`) against the local server, and a clean web export. Remaining: `/check verify`, on-device tap-through (needs a development build for SecureStore), and configuring a real mail provider + `AUTH_PUBLIC_BASE_URL` app-link association.
+
 ## Consequences
 
 **Positive**:
@@ -228,8 +230,8 @@ Use the project Tracer Bullet approach. The first usable path should create an a
 
 ## Follow-up
 
-- [ ] Design the Authentication and sessions service, including provider, password policy, verification and reset lifetimes, rate limits, API routes, refresh rotation, and secure device storage.
-- [ ] Confirm app link and web fallback behavior for password reset links as part of auth implementation.
+- [x] Design the Authentication and sessions service, including provider, password policy, verification and reset lifetimes, rate limits, API routes, refresh rotation, and secure device storage. (Spec [0017](0017-authentication-service.md), implemented 2026-12-10.)
+- [x] Confirm app link and web fallback behavior for password reset links as part of auth implementation. (Landing route `/auth/reset` moves the token into memory and replaces immediately; the public host association itself is the next follow-up.)
 - [ ] Decide whether multi factor or step up verification is needed for protected or live actions in the auth and live authorization designs.
 - [ ] Configure the auth application host, reset URL association, app link handling, and web fallback.
 

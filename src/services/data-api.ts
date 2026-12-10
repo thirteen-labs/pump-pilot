@@ -25,11 +25,20 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    /** Seconds from the server's Retry-After header, when it sent one. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
+
+export type JsonRequestOptions = {
+  method?: 'GET' | 'POST' | 'DELETE';
+  body?: unknown;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+};
 
 // Existing callers keep the old name while the app moves to one error type.
 export { ApiError as MarketApiError };
@@ -120,8 +129,9 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 
 async function fetchWithTimeout(
   url: string,
-  signal?: AbortSignal,
+  options: JsonRequestOptions = {},
 ): Promise<Response> {
+  const { signal } = options;
   const controller = new AbortController();
   let timedOut = false;
   const onAbort = () => controller.abort();
@@ -137,7 +147,13 @@ async function fetchWithTimeout(
 
   try {
     return await fetch(url, {
-      headers: { Accept: 'application/json' },
+      method: options.method ?? 'GET',
+      headers: {
+        Accept: 'application/json',
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...options.headers,
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     });
   } catch (error) {
@@ -151,39 +167,54 @@ async function fetchWithTimeout(
   }
 }
 
-function throwWithEnvelope(body: unknown, status: number): never {
-  const parsed = ApiErrorSchema.safeParse(body);
-  if (parsed.success) {
-    throw new ApiError(parsed.data.error.message, status, parsed.data.error.code);
-  }
-  throw new ApiError('The server returned an unexpected response.', 0, 'UNKNOWN');
+function retryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers.get('retry-after');
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined;
 }
 
-async function performRequest<T>(url: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
-  let response: Response;
+function throwWithEnvelope(body: unknown, status: number, retryAfter?: number): never {
+  const parsed = ApiErrorSchema.safeParse(body);
+  if (parsed.success) {
+    throw new ApiError(parsed.data.error.message, status, parsed.data.error.code, retryAfter);
+  }
+  throw new ApiError('The server returned an unexpected response.', 0, 'UNKNOWN', retryAfter);
+}
+
+async function fetchOnce(url: string, options: JsonRequestOptions): Promise<Response> {
   try {
-    response = await fetchWithTimeout(url, signal);
+    return await fetchWithTimeout(url, options);
   } catch (error) {
     if (error instanceof ApiError || (error instanceof Error && error.name === 'AbortError')) {
       throw error;
     }
     throw new ApiError('The server could not be reached.', 0, 'NETWORK_ERROR');
   }
+}
 
-  let body: unknown;
+async function readJsonBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
   try {
-    body = await response.json();
+    return JSON.parse(text) as unknown;
   } catch {
     throw new ApiError('The server returned an invalid response.', response.status, 'INVALID_RESPONSE');
   }
+}
+
+async function performRequest<T>(url: string, schema: z.ZodType<T>, options: JsonRequestOptions = {}): Promise<T> {
+  const response = await fetchOnce(url, options);
+  const body = await readJsonBody(response);
+  const retryAfter = retryAfterSeconds(response);
 
   // The error envelope is checked first, including on a successful status.
   if (!response.ok) {
-    throwWithEnvelope(body, response.status);
+    throwWithEnvelope(body, response.status, retryAfter);
   }
   const envelope = ApiErrorSchema.safeParse(body);
   if (envelope.success) {
-    throwWithEnvelope(body, response.status);
+    throwWithEnvelope(body, response.status, retryAfter);
   }
 
   const parsed = schema.safeParse(body);
@@ -197,17 +228,49 @@ export async function requestJson<T>(
   path: string,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<T> {
   const url = getApiUrl(path);
 
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await performRequest(url, schema, signal);
+      return await performRequest(url, schema, { signal, headers });
     } catch (error) {
       if (attempt >= MAX_RETRIES || !isRetryableError(error)) {
         throw error;
       }
       await delay(retryDelayWithJitter(attempt), signal);
     }
+  }
+}
+
+/**
+ * Single-attempt mutation (POST/DELETE with a JSON body). Unlike
+ * requestJson it never retries: commands such as token rotation or
+ * sign-in must reach the server exactly once per user action.
+ */
+export async function requestJsonCommand<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: Omit<JsonRequestOptions, 'method'> & { method: 'POST' | 'DELETE' },
+): Promise<T> {
+  return performRequest(getApiUrl(path), schema, options);
+}
+
+/** Command whose success response has no body (e.g. HTTP 204). */
+export async function requestNoContent(
+  path: string,
+  options: Omit<JsonRequestOptions, 'method'> & { method: 'POST' | 'DELETE' },
+): Promise<void> {
+  const response = await fetchOnce(getApiUrl(path), options);
+  if (response.status === 204) return;
+  let body: unknown = null;
+  try {
+    body = await readJsonBody(response);
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    throwWithEnvelope(body, response.status, retryAfterSeconds(response));
   }
 }

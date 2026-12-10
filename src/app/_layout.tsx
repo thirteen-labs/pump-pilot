@@ -1,14 +1,16 @@
 import { useIsRestoring } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppHeaderBrand, AppHeaderProfileButton } from '@/components/app-header';
 import { ObsidianText } from '@/components/obsidian-text';
 import type { AppPalette } from '@/constants/theme';
+import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
+import { DISCOVER_DESTINATION } from '@/features/auth/navigation';
 import { useAppearance, AppearanceProvider } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 import { CACHE_BUSTER, CACHE_MAX_AGE_MS, createQueryClient } from '@/services/query-client';
@@ -23,7 +25,9 @@ export default function RootLayout() {
       persistOptions={{ persister: queryPersister, buster: CACHE_BUSTER, maxAge: CACHE_MAX_AGE_MS }}
     >
       <AppearanceProvider>
-        <AppNavigator />
+        <AuthProvider onSessionCleared={() => queryClient.clear()}>
+          <AppNavigator />
+        </AuthProvider>
       </AppearanceProvider>
     </PersistQueryClientProvider>
   );
@@ -37,6 +41,7 @@ function AppNavigator() {
     Inter_700Bold: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
   });
   const { ready, palette, isDark } = useAppearance();
+  const { status: authStatus } = useAuth();
   const isRestoring = useIsRestoring();
   const styles = usePaletteStyles(createLoadingStyles);
 
@@ -60,7 +65,7 @@ function AppNavigator() {
     throw fontError;
   }
 
-  if (!fontsLoaded || !ready || isRestoring) {
+  if (!fontsLoaded || !ready || isRestoring || authStatus === 'hydrating') {
     return (
       <View style={styles.loading}>
         <ActivityIndicator
@@ -106,13 +111,65 @@ function AppNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="auth/reset" options={{ headerShown: false }} />
+        <Stack.Screen name="sessions" options={{ title: 'Sessions' }} />
         <Stack.Screen name="token-detail" options={{ title: 'Token details' }} />
         <Stack.Screen name="paper-preview" options={{ title: 'Paper preview' }} />
         <Stack.Screen name="tools-used" options={{ title: 'Tools used' }} />
         <Stack.Screen name="status" options={{ title: 'Status' }} />
         <Stack.Screen name="user-profile" options={{ title: 'User profile' }} />
       </Stack>
+      <AuthGuard />
       <StatusBar style={isDark ? 'light' : 'dark'} />
     </ThemeProvider>
   );
+}
+
+/**
+ * Route guards (spec 0010): `/sessions` requires a session — signed
+ * out users land on sign in with `/sessions` as the pending
+ * destination; signed-in users landing on auth entry screens are
+ * replaced to their pending destination (or Home). The reset screen
+ * stays reachable while signed in so an emailed link always works.
+ * Discover and the other public shells remain open signed-out.
+ */
+function AuthGuard() {
+  const router = useRouter();
+  const segments = useSegments();
+  const auth = useAuth();
+  const handledRef = useRef<string | null>(null);
+
+  const segmentKey = segments.join('/');
+  const { status } = auth;
+
+  useEffect(() => {
+    if (status === 'hydrating') return;
+    const key = `${status}:${segmentKey}`;
+    if (handledRef.current === key) return;
+
+    const [root, leaf] = segments;
+    const inAuthGroup = root === '(auth)';
+    const isResetPassword = inAuthGroup && leaf === 'reset-password';
+
+    if (status === 'signed-out' && root === 'sessions') {
+      handledRef.current = key;
+      if (auth.consumeSignOutSuppression()) {
+        // The user just signed out from here on purpose: go browse
+        // publicly, and do not re-pend /sessions for the next sign-in.
+        router.replace(DISCOVER_DESTINATION as Href);
+      } else {
+        auth.setPendingDestination('/sessions');
+        router.replace('/(auth)/sign-in');
+      }
+      return;
+    }
+
+    if (status === 'signed-in' && inAuthGroup && !isResetPassword) {
+      handledRef.current = key;
+      router.replace(auth.takePendingDestination() as Href);
+    }
+  }, [status, segmentKey, segments, auth, router]);
+
+  return null;
 }

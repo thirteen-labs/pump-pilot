@@ -1,7 +1,7 @@
 # 0017. Authentication and sessions service
 
 **Date**: 2026-12-10
-**Status**: Implemented (service, 2026-12-10); mobile screens tracked as feature #31
+**Status**: Implemented (service, 2026-12-10); mobile screens (#31, spec 0010) shipped 2026-12-10
 
 ## Summary
 
