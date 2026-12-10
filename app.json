@@ -3,19 +3,20 @@
     "name": "pump-pilot",
     "slug": "pump-pilot",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "orientation": "default",
+    "icon": "./assets/images/icon@2x.png",
     "scheme": "pumppilot",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png",
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#0a0a0a",
+        "foregroundImage": "./assets/images/app.png",
+        "backgroundImage": "./assets/images/app.png",
+        "monochromeImage": "./assets/images/app.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -28,17 +29,29 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#080B12",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#0A0A0A",
+          "image": "./assets/images/splash.png",
+          "imageWidth": 150
         }
       ],
       "expo-system-ui",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "0a3c089c-ffd1-4bf4-80f8-a4bab9529b20"
+      }
+    },
+    "owner": "cadmuslabss-organization"
   }
 }

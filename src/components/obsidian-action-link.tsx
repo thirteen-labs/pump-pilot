@@ -25,10 +25,7 @@ export function ObsidianActionLink({ href, label }: ObsidianActionLinkProps) {
         <ObsidianText style={styles.label} variant="label">
           {label}
         </ObsidianText>
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
+        <View aria-hidden>
           <ArrowRight
             color={palette.colors.onAccent}
             height={palette.spacing.icon}

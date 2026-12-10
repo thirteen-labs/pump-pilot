@@ -24,15 +24,39 @@ Execute simulated buys and sells, produce fills, fees, cancels, and positions wi
 
 **Done when:** paper balances reconcile after fills and partial fills and paper mode submits no on-chain transaction.
 
-- [ ] Design paper trading (spec): `/architect paper trading`
+- [ ] Design paper trading (spec): `/architect paper trading` — server design still owed; the on-device slice (wallet + FIFO ledger, no on-chain path) is built under #15/#33 and now executes at the live bonding-curve spot estimate with a zero-fee model (spec [0016](../specs/0016-bonding-curve-pricing.md)).
 
-### 15. Portfolio and accounting · needs a decision · GA
+### 33. Paper order preview · in-progress · GA
+
+Build the mobile paper only buy and sell flow, with exact amount entry, a quote review step, explicit confirmation, and server reported order results.
+
+**Done when:** a trader can review a fresh quote, confirm only that quote, and see the authoritative paper order result without a live execution path or duplicate order.
+
+**Spec**: [0012](../specs/0012-paper-order-preview.md)
+
+- [x] Design Paper order preview (spec): `/architect Paper order preview`
+- [ ] Build it: `/develop Paper order preview`
+  - [ ] Add validated token context, public unavailable states, sign in handoff, and the paper only label (**AC-1**, **AC-2**, **AC-5**, **AC-11**). Token context, unavailable states, and the paper-only label are built; sign-in handoff waits on authentication (#5) — the on-device paper account needs no account.
+  - [ ] Add deliberate side selection and exact SOL or token amount forms with validated capacity (**AC-3**, **AC-4**, **AC-10**, **AC-11**). Deliberate Buy/Sell selection, exact SOL buy and token sell forms (decimals from the live price read), and wallet/position capacity are built; both sides block with an explicit reason until a spot price exists.
+  - [ ] Connect quote review, fee states, slippage, expiry, and reconfirmation rules (**AC-6**, **AC-7**, **AC-10**). Quote review, 60s expiry, and edit-discards-quote reconfirmation are built on the live spot estimate (spec 0016). The paper model states zero swap fee explicitly; real fees, price impact, and slippage remain #20.
+  - [ ] Connect idempotent order confirmation, status recovery, and Paper Portfolio navigation (**AC-8**, **AC-9**, **AC-10**). Confirmation executes locally through the idempotent FIFO ledger and Paper Portfolio navigation is built; server-reported order results and recovery still wait on the server paper design (#14) and authentication (#5).
+- [ ] Verify it: `/check verify Paper order preview`
+- [ ] Test it: `/test Paper order preview`
+- [ ] Review it (fresh model): `/check review Paper order preview`
+- [ ] Document it: `/document Paper order preview`
+
+### 15. Portfolio and accounting · planned · assumed decision (spec 0006) · GA
 
 Track paper and live lots, cost basis, realized P&L, unrealized P&L, exposure, and trade history.
 
 **Done when:** repeated fills do not change a position twice and paper and live accounting stay visibly separate and reconcile.
 
-- [ ] Design portfolio accounting (spec): `/architect portfolio and accounting`
+- [x] Design portfolio accounting (spec): `/architect portfolio and accounting`
+- [x] Build the mobile Portfolio shell (Paper/Live toggle, empty paper states, locked Live state).
+- [x] Build the on-device paper wallet (deposit/withdraw, BigInt lamports) and FIFO paper ledger engine with idempotent fills; open positions and realized P&L now render in Portfolio.
+- [ ] Build the server ledger, routes, and worker. Blocked on authentication (#5); spot pricing now exists on-device (spec 0016), but the server ledger still needs the #14 design and the #20 fee/slippage model.
+
+Spec [0006](../specs/0006-portfolio-accounting.md) is Proposed. The UI shell is done; the backend still waits on the authentication (5) and paper trading (14) decisions, and routes must fail closed until authentication exists.
 
 ### 16. Risk engine · needs a decision · GA
 
@@ -75,6 +99,7 @@ Discover PumpSwap pools, build validated quotes, and treat Jupiter as routing su
 **Done when:** a quote names its route and slippage and a failed or mismatched quote produces a safe rejection.
 
 - [ ] Design PumpSwap routing (spec): `/architect PumpSwap routing`
+- [x] Bonding-curve spot quote slice: live virtual-reserve spot price endpoint + paper estimates (spec [0016](../specs/0016-bonding-curve-pricing.md)). Pool discovery, route naming, fees, and slippage are still undecided.
 
 ### 21. Signer and live execution · needs a decision · GA
 

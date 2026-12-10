@@ -12,21 +12,30 @@ Detect and validate new Pump.fun tokens, store market snapshots, deduplicate eve
 
 Spec [0004](../specs/0004-market-discovery-worker.md)
 
-### 8. Token scanner · needs a decision
+### 8. Token scanner · in-progress · read only slice
 
-Show a live, filterable token feed with refresh, pagination, risk flags, stale state, and a paper buy action.
+Show a read only token feed with search, discovery time filters, refresh, pagination, and clear feed status.
 
-**Done when:** a user can inspect recent tokens and filter them without stale or malformed values reaching the screen.
+**Done when:** a user can inspect recent tokens and filter them without malformed values reaching the screen, refresh failures preserve and identify the last loaded feed, and pagination remains deduplicated.
 
-- [ ] Design the token scanner (spec): `/architect token scanner`
+- [x] Build the first read only scanner slice from the current API contract.
+- [x] Verify it: `/check verify token scanner` — live server + browser confirmation on 2026-12-10 (real rows render in `/discover`, detail tap loads, zero console errors; see `work/progress-2026-12-10.md`).
+- [x] Test it: `/test token scanner` — `tests/market/api.test.ts`, `feed-utils.test.ts`, `worker.test.ts` pass in `npm run test:logic`.
+- [ ] Review it (fresh model): `/check review token scanner`
 
-### 9. Token detail and scoring · needs a decision · GA
+Risk flags and paper buy remain deferred until their risk and paper trading data sources are designed. See [Discover page](discover.md) and [spec 0007](../specs/0007-token-scanner.md).
+
+### 9. Token detail and scoring · in-progress · GA
 
 Explain token metrics, wallet and creator context, hard rejection reasons, chart state, and a weighted score.
 
 **Done when:** every score has a breakdown and no token with a hard rejection rule can appear approved for execution.
 
-- [ ] Design token detail and scoring (spec): `/architect token detail and scoring`
+- [x] Design token detail and scoring (spec): `/architect token detail and scoring` — spec [0015](../specs/0015-token-discovery-signals.md) ships explainable discovery signals over stored fields first; a weighted score waits until the worker captures liquidity/holder/authority data.
+- [x] Build the discovery-signals breakdown on token detail (present/caution/missing/unknown per stored field; untracked data labeled unknown; no aggregate verdict).
+- [x] Capture each token's bonding-curve account at ingestion and read live spot price from its reserves (spec [0016](../specs/0016-bonding-curve-pricing.md)); token detail shows the spot estimate.
+- [x] Creator history over the discovered set: `?creator=` query with exact count, signal, and tappable token list on token detail (spec 0016).
+- [ ] Capture holder counts and authority state in the worker, then add the weighted score and hard rejection rules.
 
 ### 10. Wallet tracking · needs a decision
 

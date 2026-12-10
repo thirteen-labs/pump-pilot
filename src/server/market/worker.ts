@@ -1,10 +1,14 @@
 import { safeErrorMessage } from '../logging';
 import { parsePumpCreateEvents } from './pump-events';
 import type { MarketRepository } from './repository';
-import type { RpcSignature, RpcTransaction, SolanaRpcClient } from './solana-rpc';
+import type { RpcSignature, RpcTransaction } from './solana-rpc';
 
 const SIGNATURE_PAGE_SIZE = 1_000;
 const MAX_BACKFILL_SIGNATURES = 10_000;
+const TRANSACTION_FETCH_CONCURRENCY = 3;
+const MAX_TRANSACTION_ATTEMPTS = 4;
+const RATE_LIMIT_RETRY_CAP_MS = 30_000;
+const RATE_LIMIT_POLL_BACKOFF_MS = 15_000;
 
 export interface MarketRpc {
   getLatestSignature(): Promise<RpcSignature | null>;
@@ -16,6 +20,46 @@ export interface MarketPollResult {
   initialized: boolean;
   transactionsProcessed: number;
   tokensDiscovered: number;
+  // Set only when a backlog larger than the safe recovery limit is skipped
+  // by jumping the checkpoint to the current head. The true skipped count
+  // can be higher; this is the number scanned before giving up.
+  skippedSignaturesAtLeast?: number;
+}
+
+function errorStatus(error: unknown): number | null {
+  if (!(error instanceof Error) || !('status' in error)) return null;
+  const status = (error as { status: unknown }).status;
+  return typeof status === 'number' ? status : null;
+}
+
+function errorRetryAfterMs(error: unknown): number | null {
+  if (!(error instanceof Error) || !('retryAfterMs' in error)) return null;
+  const retryAfterMs = (error as { retryAfterMs: unknown }).retryAfterMs;
+  return typeof retryAfterMs === 'number' && retryAfterMs >= 0 ? retryAfterMs : null;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchTransactionWithRetry(
+  rpc: MarketRpc,
+  signature: string,
+): Promise<RpcTransaction | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rpc.getTransaction(signature);
+    } catch (error) {
+      if (errorStatus(error) !== 429 || attempt >= MAX_TRANSACTION_ATTEMPTS) {
+        throw error;
+      }
+      const backoffMs = Math.min(
+        RATE_LIMIT_RETRY_CAP_MS,
+        Math.max(errorRetryAfterMs(error) ?? 0, 1_000 * 2 ** (attempt - 1)),
+      );
+      await delay(backoffMs);
+    }
+  }
 }
 
 export async function pollMarketOnce(
@@ -54,7 +98,18 @@ export async function pollMarketOnce(
   }
 
   if (pending.length > MAX_BACKFILL_SIGNATURES) {
-    throw new Error('Market backlog exceeded the safe recovery limit; checkpoint was not advanced.');
+    // The gap is too large to replay: at live program volume it would take
+    // hours and fall further behind while replaying. Jump to the current
+    // head so ingestion resumes for fresh signatures instead of pausing
+    // forever. The skipped count is reported in the poll result/log.
+    const latest = await rpc.getLatestSignature();
+    await repository.initializeCheckpoint(latest?.signature ?? null);
+    return {
+      initialized: false,
+      transactionsProcessed: 0,
+      tokensDiscovered: 0,
+      skippedSignaturesAtLeast: pending.length,
+    };
   }
   if (!foundCheckpoint) {
     throw new Error('Market checkpoint is outside RPC history; ingestion paused to prevent a silent data gap.');
@@ -63,19 +118,28 @@ export async function pollMarketOnce(
   pending.reverse();
   let tokensDiscovered = 0;
 
-  for (const signature of pending) {
-    const transaction = await rpc.getTransaction(signature.signature);
-    if (!transaction) {
-      throw new Error(`Solana RPC did not return transaction ${signature.signature}; checkpoint was not advanced.`);
-    }
-
-    const events = transaction.failed ? [] : parsePumpCreateEvents(transaction.logs);
-    await repository.commitTransaction(
-      signature.signature,
-      transaction.slot,
-      events,
+  // Fetch transactions in bounded concurrent chunks (sequential fetching
+  // cannot keep up with live program volume), but commit strictly in
+  // signature order so the checkpoint never jumps over an unprocessed
+  // transaction. A chunk that fails to load commits nothing; earlier
+  // chunks stay committed and the next poll retries from there.
+  for (let offset = 0; offset < pending.length; offset += TRANSACTION_FETCH_CONCURRENCY) {
+    const chunk = pending.slice(offset, offset + TRANSACTION_FETCH_CONCURRENCY);
+    const fetched = await Promise.all(
+      chunk.map(async (signature) => {
+        const transaction = await fetchTransactionWithRetry(rpc, signature.signature);
+        if (!transaction) {
+          throw new Error(`Solana RPC did not return transaction ${signature.signature}; checkpoint was not advanced.`);
+        }
+        return { signature: signature.signature, transaction };
+      }),
     );
-    tokensDiscovered += events.length;
+
+    for (const { signature, transaction } of fetched) {
+      const events = transaction.failed ? [] : parsePumpCreateEvents(transaction.logs);
+      await repository.commitTransaction(signature, transaction.slot, events);
+      tokensDiscovered += events.length;
+    }
   }
 
   return {
@@ -86,14 +150,18 @@ export async function pollMarketOnce(
 }
 
 export async function runMarketWorker(
-  rpc: SolanaRpcClient,
+  rpc: MarketRpc,
   repository: MarketRepository,
   pollIntervalMs: number,
   signal: AbortSignal,
 ): Promise<void> {
   while (!signal.aborted) {
+    let waitMs = pollIntervalMs;
     try {
       const result = await pollMarketOnce(rpc, repository);
+      // Heartbeat on every successful poll (even idle ones) so status can
+      // distinguish a live worker from a stalled one.
+      await repository.touchCheckpoint();
       console.info(JSON.stringify({ level: 'info', event: 'market.poll.complete', ...result }));
     } catch (error) {
       console.error(JSON.stringify({
@@ -102,6 +170,13 @@ export async function runMarketWorker(
         errorName: error instanceof Error ? error.name : 'UnknownError',
         errorMessage: safeErrorMessage(error),
       }));
+      if (errorStatus(error) === 429) {
+        // Do not hammer a rate-limited provider every poll interval.
+        waitMs = Math.max(
+          pollIntervalMs,
+          Math.min(errorRetryAfterMs(error) ?? RATE_LIMIT_POLL_BACKOFF_MS, 60_000),
+        );
+      }
     }
 
     if (!signal.aborted) {
@@ -109,7 +184,7 @@ export async function runMarketWorker(
         const timer = setTimeout(() => {
           signal.removeEventListener('abort', onAbort);
           resolve();
-        }, pollIntervalMs);
+        }, waitMs);
         const onAbort = () => {
           clearTimeout(timer);
           signal.removeEventListener('abort', onAbort);

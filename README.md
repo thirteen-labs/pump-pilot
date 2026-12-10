@@ -1,8 +1,8 @@
 # Pump Pilot
 
-An Android-first Solana trading cockpit built with Expo. This repository currently contains the always-dark mobile shell and a read-only market discovery pipeline: a background worker records new Pump.fun tokens in PostgreSQL, and read-only API routes expose them.
+An Android-first Solana trading cockpit built with Expo. The repository contains the mobile shell, a read-only market discovery pipeline (a background worker records new Pump.fun tokens in PostgreSQL and read-only API routes expose them), a public Status center, explainable token discovery signals, and an on-device paper-trading account (wallet plus FIFO ledger).
 
-> Trading, portfolios, bot controls and authentication are **not** implemented yet. The corresponding screens intentionally show empty states rather than invented balances or prices.
+> Live trading, bot controls and authentication are **not** implemented yet. Paper funds live only on the device and never move real SOL. Paper quotes execute locally at a live bonding-curve spot estimate with zero swap fee (stated in the UI) when the token's curve is recorded, and show an explicit unavailable state otherwise — prices are never invented. Screens show empty or unavailable states instead of fabricated balances or prices.
 
 ## Stack
 
@@ -68,9 +68,12 @@ For native builds, set `EXPO_PUBLIC_API_URL` to a reachable HTTPS origin of this
 | Route | Result |
 |---|---|
 | `GET /api/tokens?limit=<1-100>&cursor=<base64url>` | Paginated newest-first token page: `{ tokens, nextCursor }` |
-| `GET /api/tokens/:mint` | A single token, or `404` when unknown |
+| `GET /api/tokens?creator=<address>&limit=<1-100>` | A creator's newest discovered tokens plus exact `totalCount` (creator history over the discovered set) |
+| `GET /api/tokens/:mint` | A single token (including its bonding-curve account when recorded), or `404` when unknown |
+| `GET /api/tokens/:mint/price` | Live spot estimate from the token's bonding-curve reserves (`status: 'fresh'`, or `'unavailable'` with nulls); `503` when the RPC check itself fails; rate limited per caller |
 | `GET /api/health/live` | Liveness — `200` while the Node process is running |
 | `GET /api/health/ready` | Readiness — `200` when PostgreSQL is reachable, otherwise `503` |
+| `GET /api/health/status` | Public aggregate status — per-component `operational`/`degraded`/`unavailable`/`unknown` for API, database, market worker and Solana RPC, each with a check time; always `200`, rate limited per caller (`429` when exceeded) |
 
 Validation failures return `{ error: { code, message } }` with HTTP `400` (bad query, cursor or mint), `404` (unknown token) or `503` (data layer unavailable).
 
@@ -85,7 +88,7 @@ npm run lint         # ESLint
 npx tsc --noEmit     # strict typecheck
 npm run test:logic   # Vitest logic suites
 npx expo-doctor      # dependency/config check
-npm run db:migrate   # apply drizzle/0001_market_discovery.sql
+npm run db:migrate   # apply drizzle/0001_market_discovery.sql + 0002_bonding_curve.sql
 npm run server:build # expo export --platform web
 npm run server:start # run the Node server and market worker
 ```
@@ -99,8 +102,10 @@ src/
     (tabs)/            Five main tabs
   components/          Shared Obsidian UI components
   constants/           Theme tokens
-  features/market/     Client-side API contracts and fetchers
-  server/              Config, database, Solana RPC, event decoding and worker
+  features/market/     Client-side API contracts, fetchers, discovery signals and spot-price quotes
+  features/portfolio/  On-device paper wallet, FIFO ledger and account hook
+  features/status/     Public status contracts and fetcher
+  server/              Config, database, Solana RPC, event decoding, worker and status probes
 drizzle/               SQL migration
 scripts/               Migration and server bootstrap
 tests/market/          Logic tests
@@ -112,4 +117,4 @@ Keep non-route code outside `src/app/`.
 
 ## Status
 
-Verified on 2026-12-07: lint, strict typecheck, 18 Vitest tests, `expo-doctor` (20/20), server export, and a live server smoke test all pass. No on-device Android verification or database-backed end-to-end run has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status and [docs/specs/](docs/specs/) for the decisions behind the current architecture.
+Verified on 2026-12-10: lint, strict typecheck, 107 Vitest tests (16 files), `expo-doctor` (20/20), server export (6 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, and price rate-limit smoke checks. The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, and the on-device paper wallet/ledger with spot-estimate execution shipped this session. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.

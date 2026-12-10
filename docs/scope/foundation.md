@@ -77,3 +77,40 @@ Build the Android route shell, protected layouts, bottom tabs, safe areas, loadi
 - [ ] Document it: `/document mobile shell and navigation`
 
 Spec [0002](../specs/0002-mobile-ui-foundation.md)
+
+### 31. Sign in and session screens · in-progress · GA
+
+Build the mobile account entry, verification, recovery, and session management screens. Keep public Discover available, and require a server confirmed session for private account and trading actions.
+
+**Done when:** account creation reaches a verified session, recovery returns to sign in, protected navigation restores its destination safely, and users can review or revoke other sessions without exposing credentials.
+
+**Spec**: [0010](../specs/0010-authentication-screens.md)
+
+- [x] Design sign in and session screens (spec): `/architect sign in and session screens`
+- [ ] Build it: `/develop sign in and session screens`
+  - [ ] Add the auth route group, session hydration, route guards, sign in, account creation, and email verification (**AC-1** to **AC-3**, **AC-5**, **AC-6**, **AC-9**, **AC-10**).
+  - [ ] Add account recovery, reset link handling, and safe error states (**AC-4**, **AC-5**, **AC-10**, **AC-11**).
+  - [ ] Add Settings entry, protected session list, remote revocation, sign out, and session cleanup (**AC-6** to **AC-11**).
+- [ ] Verify it: `/check verify sign in and session screens`
+- [ ] Test it: `/test sign in and session screens`
+- [ ] Review it (fresh model): `/check review sign in and session screens`
+- [ ] Document it: `/document sign in and session screens`
+
+### 32. Status center · in-progress · GA
+
+Show service health, device connectivity, and sanitized personal activity in one mobile Status area. Keep Server and Network public, and require a session for Activity.
+
+**Done when:** users can distinguish device, API, and dependency health; signed in users can filter and page safe events; failed sources appear stale or unavailable without hiding healthy sections.
+
+**Spec**: [0011](../specs/0011-status-center.md)
+
+- [x] Design the Status center (spec): `/architect Status center`
+- [ ] Build it: `/develop Status center`
+  - [x] Add public health aggregation and safe component probes (**AC-2**, **AC-10**, **AC-11**). `GET /api/health/status` returns API/database/market-worker/Solana RPC states with a 3s probe deadline and per-caller rate limiting; no raw errors are exposed.
+  - [x] Build the Status route with device connectivity, API reachability, refresh lifecycle, and explicit states (**AC-1**, **AC-3**, **AC-7**, **AC-8**). `/status` screen: Server + Network sections, 30s foreground refresh, retained-but-stale values after a failed refresh.
+  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Blocked on authentication (#5) and the owning signal/execution/risk contracts; the screen shows a sign-in-required state.
+  - [ ] Link Status from Settings and handle partial failures, stale data, and privacy boundaries (**AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**). Settings link, partial-failure and stale handling done; auth-failure clearing waits on the Activity feed.
+- [ ] Verify it: `/check verify Status center`
+- [ ] Test it: `/test Status center`
+- [ ] Review it (fresh model): `/check review Status center`
+- [ ] Document it: `/document Status center`

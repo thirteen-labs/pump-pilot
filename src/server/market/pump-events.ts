@@ -4,6 +4,13 @@ import { PUMP_CREATE_EVENT_DISCRIMINATOR, PUMP_PROGRAM_ADDRESS } from './pump-pr
 export interface CreatedTokenEvent {
   eventIndex: number;
   mint: string;
+  /**
+   * The token's Pump.fun bonding-curve account: the first public key after
+   * the mint in the CreateEvent payload. Verified against a live create
+   * transaction (owner = Pump program, virtual-reserve magnitudes at
+   * launch) in work/probe-bonding.mjs on 2026-12-10.
+   */
+  bondingCurve: string;
   name: string;
   symbol: string;
   creator: string;
@@ -78,7 +85,7 @@ export function decodePumpCreateEvent(
   const symbol = readString(payload, offset, 20);
   const metadataUri = readString(payload, offset, 2_000);
   const mint = readPublicKey(payload, offset);
-  skipBytes(payload, offset, 32);
+  const bondingCurve = readPublicKey(payload, offset);
   skipBytes(payload, offset, 32);
   const creator = readPublicKey(payload, offset);
 
@@ -113,6 +120,7 @@ export function decodePumpCreateEvent(
   return {
     eventIndex,
     mint,
+    bondingCurve,
     name,
     symbol,
     creator,

@@ -19,7 +19,44 @@ const requestHandler = createRequestHandler({
   environment: process.env.NODE_ENV,
   isDevelopment: process.env.NODE_ENV !== 'production',
 });
+
+// The Expo web dev server runs on a different origin than this API server,
+// so browsers block its fetches unless the API allows that origin. Only the
+// two local dev origins are allowed, and only for API paths. Native apps do
+// not send an Origin header and are unaffected.
+const DEV_CORS_ORIGINS = new Set([
+  'http://localhost:8081',
+  'http://127.0.0.1:8081',
+]);
+
+function applyDevCors(
+  request: import('node:http').IncomingMessage,
+  response: import('node:http').ServerResponse,
+): boolean {
+  const origin = request.headers.origin;
+  if (
+    !origin ||
+    !DEV_CORS_ORIGINS.has(origin) ||
+    !request.url?.startsWith('/api/')
+  ) {
+    return false;
+  }
+
+  response.setHeader('Access-Control-Allow-Origin', origin);
+  response.setHeader('Vary', 'Origin');
+  if (request.method === 'OPTIONS') {
+    response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
+    response.setHeader('Access-Control-Max-Age', '86400');
+    response.writeHead(204);
+    response.end();
+    return true;
+  }
+  return false;
+}
+
 const server = createServer((request, response) => {
+  if (applyDevCors(request, response)) return;
   void requestHandler(request, response, (error?: unknown) => {
     if (error) {
       console.error(JSON.stringify({

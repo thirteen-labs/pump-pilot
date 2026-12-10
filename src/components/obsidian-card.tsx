@@ -40,8 +40,7 @@ export function EmptyStateCard({
   return (
     <ObsidianSurface emphasized={emphasized}>
       <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+        aria-hidden
         style={styles.icon}
       >
         {icon}

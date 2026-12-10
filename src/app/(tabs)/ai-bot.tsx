@@ -19,11 +19,7 @@ export default function AiBotScreen() {
           <ObsidianStatusLabel label="Paused" />
           <ObsidianStatusLabel label="Paper mode" tone="secondary" />
         </View>
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.icon}
-        >
+        <View aria-hidden style={styles.icon}>
           <Sparks
             color={palette.colors.accent}
             height={palette.spacing.icon}

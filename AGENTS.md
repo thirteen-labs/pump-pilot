@@ -62,3 +62,10 @@ Docs: https://docs.expo.dev/eas/index.md
 10. Don't over complicate code or things.
 11. Remember you are a 10-year experienced software engineer, designer and developer.
 12. Always put perfomance , reliability and simplicity first
+
+## Agent skills
+
+- [expo-overview](.agents/skills/expo-overview/): `expo/skills`, Expo SDK entry point and versioned guidance.
+- [expo-project-structure](.agents/skills/expo-project-structure/): `expo/skills`, placement guidance for new Expo apps; do not restructure this existing app.
+- [expo-data-fetching](.agents/skills/expo-data-fetching/): `expo/skills`, data requests, caching, offline support, and loading/error states.
+Declined: Expo MCP

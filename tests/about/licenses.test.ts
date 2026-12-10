@@ -1,20 +1,56 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { filterLicenseEntries, openExternalUrl } from '../../src/features/about/licenses';
+import {
+  openExternalUrl,
+  summarizeLicenseEntries,
+} from '../../src/features/about/licenses';
 
 const entries = [
-  { name: '@scope/Widget', version: '2.0.0', license: 'Apache-2.0', licenseUrl: null },
-  { name: 'color-tools', version: '1.2.0', license: 'MIT OR ISC', licenseUrl: null },
-  { name: 'unknown-package', version: '1.0.0', license: null, licenseUrl: null },
+  {
+    name: 'alpha',
+    version: '1.0.0',
+    license: 'MIT',
+    licenseUrl: 'https://spdx.org/licenses/MIT.html',
+  },
+  {
+    name: 'beta',
+    version: '1.0.0',
+    license: 'MIT',
+    licenseUrl: 'https://spdx.org/licenses/MIT.html',
+  },
+  {
+    name: 'gamma',
+    version: '1.0.0',
+    license: 'Apache-2.0',
+    licenseUrl: 'https://spdx.org/licenses/Apache-2.0.html',
+  },
+  {
+    name: 'delta',
+    version: '1.0.0',
+    license: '(MIT OR Apache-2.0)',
+    licenseUrl: null,
+  },
+  {
+    name: 'epsilon',
+    version: '1.0.0',
+    license: null,
+    licenseUrl: null,
+  },
 ];
 
-describe('license catalog helpers', () => {
-  it('matches partial package names and license values without case sensitivity', () => {
-    expect(filterLicenseEntries(entries, '  WIDGET ')).toEqual([entries[0]]);
-    expect(filterLicenseEntries(entries, 'apache')).toEqual([entries[0]]);
-    expect(filterLicenseEntries(entries, 'isc')).toEqual([entries[1]]);
-    expect(filterLicenseEntries(entries, 'unlisted')).toEqual([]);
-    expect(filterLicenseEntries(entries, '   ')).toBe(entries);
+describe('license helpers', () => {
+  it('summarizes license types by count without guessing links for expressions', () => {
+    expect(summarizeLicenseEntries(entries)).toEqual([
+      { label: 'MIT', count: 2, url: 'https://spdx.org/licenses/MIT.html' },
+      { label: '(MIT OR Apache-2.0)', count: 1, url: null },
+      {
+        label: 'Apache-2.0',
+        count: 1,
+        url: 'https://spdx.org/licenses/Apache-2.0.html',
+      },
+      { label: 'License details unavailable', count: 1, url: null },
+    ]);
+    expect(summarizeLicenseEntries([])).toEqual([]);
   });
 
   it('opens only web URLs and reports open failures to the caller', async () => {

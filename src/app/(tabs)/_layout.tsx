@@ -10,12 +10,12 @@ import { Tabs } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { AppPalette } from '@/constants/theme';
+import { AppHeaderBrand, AppHeaderProfileButton } from '@/components/app-header';
+import { TabBarHeight, TabBarMaxWidth, type AppPalette } from '@/constants/theme';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
-const TAB_BAR_HEIGHT = 64;
-const TAB_BAR_RADIUS = TAB_BAR_HEIGHT / 2;
+const TAB_BAR_RADIUS = TabBarHeight / 2;
 
 export default function TabLayout() {
   const { bottom: bottomInset } = useSafeAreaInsets();
@@ -27,6 +27,8 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: true,
+        headerLeft: () => <AppHeaderBrand />,
+        headerRight: () => <AppHeaderProfileButton />,
         headerShadowVisible: false,
         headerStyle: { backgroundColor: palette.colors.background },
         headerTintColor: palette.colors.text,
@@ -133,14 +135,16 @@ export default function TabLayout() {
 function createStyles(palette: AppPalette) {
   return StyleSheet.create({
     tabBar: {
+      alignSelf: 'center',
       backgroundColor: 'transparent',
       borderColor: palette.colors.border,
       borderCurve: 'continuous',
       borderRadius: TAB_BAR_RADIUS,
       borderWidth: 1,
       elevation: 12,
-      height: TAB_BAR_HEIGHT,
+      height: TabBarHeight,
       marginHorizontal: palette.spacing.card,
+      maxWidth: TabBarMaxWidth,
       overflow: 'hidden',
       paddingBottom: 0,
       paddingHorizontal: 0,

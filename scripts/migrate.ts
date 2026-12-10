@@ -11,22 +11,33 @@ const environment = z.object({ DATABASE_URL: z.string().url() }).safeParse(proce
 if (!environment.success) {
   throw new Error('DATABASE_URL must be set to run database migrations.');
 }
+const databaseUrl = environment.data.DATABASE_URL;
 
-const sql = postgres(environment.data.DATABASE_URL, {
-  max: 1,
-  connect_timeout: 10,
-  prepare: false,
-});
-
-try {
-  const migration = await readFile(
-    path.join(process.cwd(), 'drizzle', '0001_market_discovery.sql'),
-    'utf8',
-  );
-  await sql.begin(async (transaction) => {
-    await transaction.unsafe(migration);
+async function main() {
+  const sql = postgres(databaseUrl, {
+    max: 1,
+    connect_timeout: 10,
+    prepare: false,
   });
-  console.info('Market discovery schema migration applied.');
-} finally {
-  await sql.end({ timeout: 5 });
+
+  try {
+    const migrations = [
+      '0001_market_discovery.sql',
+      '0002_bonding_curve.sql',
+    ];
+    await sql.begin(async (transaction) => {
+      for (const file of migrations) {
+        const migration = await readFile(path.join(process.cwd(), 'drizzle', file), 'utf8');
+        await transaction.unsafe(migration);
+      }
+    });
+    console.info('Market discovery schema migration applied.');
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
 }
+
+void main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : 'Migration failed.');
+  process.exitCode = 1;
+});

@@ -14,6 +14,8 @@ export const marketTokens = pgTable(
   'market_tokens',
   {
     mint: text('mint').primaryKey(),
+    // Null for rows ingested before bonding-curve capture (migration 0002).
+    bondingCurve: text('bonding_curve'),
     name: text('name').notNull(),
     symbol: text('symbol').notNull(),
     creator: text('creator').notNull(),

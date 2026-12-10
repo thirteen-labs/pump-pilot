@@ -20,8 +20,8 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 5 | Authentication and sessions | Foundation | planned |
 | 6 | Mobile shell and navigation | Foundation | in-progress |
 | 7 | Market discovery worker | Market | done |
-| 8 | Token scanner | Market | planned |
-| 9 | Token detail and scoring | Market | planned |
+| 8 | Token scanner | Market | in-progress |
+| 9 | Token detail and scoring | Market | in-progress |
 | 10 | Wallet tracking | Market | planned |
 | 11 | Realtime market updates | Market | planned |
 | 12 | Strategy configuration | Trading | planned |
@@ -34,25 +34,29 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 19 | Sniper engine | Trading | planned |
 | 20 | PumpSwap routing | Trading | planned |
 | 21 | Signer and live execution | Trading | planned |
-| 22 | Dashboard and analytics | Product | planned |
+| 22 | Dashboard and analytics | Product | in-progress |
 | 23 | Settings and privacy | Product | planned |
 | 24 | Push alerts | Product | planned |
-| 25 | Observability and recovery | Operations | planned |
+| 25 | Observability and recovery | Operations | in-progress |
 | 26 | Android build and distribution | Operations | planned |
 | 27 | Controlled live release | Operations | planned |
 | 28 | Privacy and legal surfaces | Deferred | planned |
 | 29 | Team workspaces | Deferred | dropped |
 | 30 | Settings appearance and About | Product | in-progress |
+| 31 | Sign in and session screens | Foundation | in-progress |
+| 32 | Status center | Foundation | in-progress |
+| 33 | Paper order preview | Trading | in-progress |
+| 34 | Alerts inbox and preferences | Product | in-progress |
 
 ## Epics
 
 | Epic | Status rollup | Scope |
 |------|---------------|-------|
-| Foundation | 1 existing, 2 in-progress, 4 planned | [foundation.md](foundation.md) |
-| Market | 1 done, 4 planned | [market.md](market.md) |
-| Trading | 10 planned | [trading.md](trading.md) |
-| Product | 1 in-progress, 3 planned | [product.md](product.md) |
-| Operations | 3 planned | [operations.md](operations.md) |
+| Foundation | 1 existing, 4 in-progress, 4 planned | [foundation.md](foundation.md) |
+| Market | 1 done, 2 in-progress, 2 planned | [market.md](market.md) |
+| Trading | 1 in-progress, 10 planned | [trading.md](trading.md) |
+| Product | 3 in-progress, 2 planned | [product.md](product.md) |
+| Operations | 1 in-progress, 2 planned | [operations.md](operations.md) |
 
 ## Deferred
 

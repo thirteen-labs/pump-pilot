@@ -153,7 +153,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@babel/parser",
-    "version": "7.29.17",
+    "version": "7.29.18",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -381,7 +381,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@babel/plugin-transform-regenerator",
-    "version": "7.29.17",
+    "version": "7.29.18",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -435,13 +435,13 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@babel/traverse",
-    "version": "7.29.17",
+    "version": "7.29.18",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@babel/types",
-    "version": "7.29.17",
+    "version": "7.29.18",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -459,7 +459,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@expo/cli",
-    "version": "58.1.23",
+    "version": "58.1.24",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -543,7 +543,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@expo/log-box",
-    "version": "58.0.15",
+    "version": "58.0.16",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -561,19 +561,19 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@expo/metro-config",
-    "version": "58.0.25",
+    "version": "58.0.26",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@expo/metro-file-map",
-    "version": "58.0.8",
+    "version": "58.0.9",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@expo/metro-runtime",
-    "version": "58.0.18",
+    "version": "58.0.19",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -639,7 +639,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@expo/router-server",
-    "version": "58.0.25",
+    "version": "58.0.26",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -669,7 +669,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@expo/ui",
-    "version": "58.1.0",
+    "version": "58.1.1",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -897,73 +897,73 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "@react-native/asset-utils",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/babel-plugin-codegen",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/babel-preset",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/codegen",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/community-cli-plugin",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/debugger-frontend",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "BSD-3-Clause",
     "licenseUrl": "https://spdx.org/licenses/BSD-3-Clause.html"
   },
   {
     "name": "@react-native/debugger-shell",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/dev-middleware",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/gradle-plugin",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/js-polyfills",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/metro-babel-transformer",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
     "name": "@react-native/metro-config",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -980,8 +980,14 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
+    "name": "@react-native/normalize-colors",
+    "version": "0.88.2",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
     "name": "@react-native/virtualized-lists",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -994,6 +1000,30 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   {
     "name": "@sinclair/typebox",
     "version": "0.27.12",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
+    "name": "@tanstack/query-core",
+    "version": "5.108.7",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
+    "name": "@tanstack/query-persist-client-core",
+    "version": "5.108.7",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
+    "name": "@tanstack/react-query",
+    "version": "5.108.7",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
+    "name": "@tanstack/react-query-persist-client",
+    "version": "5.108.7",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1107,7 +1137,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "accepts",
-    "version": "1.3.8",
+    "version": "1.3.9",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1245,7 +1275,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "babel-preset-expo",
-    "version": "58.0.28",
+    "version": "58.0.29",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1665,7 +1695,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "expo",
-    "version": "58.1.1",
+    "version": "58.1.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1689,7 +1719,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "expo-file-system",
-    "version": "58.0.16",
+    "version": "58.0.17",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1754,8 +1784,14 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
   {
+    "name": "expo-network",
+    "version": "58.0.6",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
     "name": "expo-router",
-    "version": "58.0.34",
+    "version": "58.0.35",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -1779,7 +1815,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "expo-status-bar",
-    "version": "58.0.5",
+    "version": "58.0.6",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -2487,13 +2523,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "negotiator",
-    "version": "0.6.3",
-    "license": "MIT",
-    "licenseUrl": "https://spdx.org/licenses/MIT.html"
-  },
-  {
-    "name": "negotiator",
-    "version": "0.6.4",
+    "version": "0.6.5",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -2763,7 +2793,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "react-native",
-    "version": "0.88.1",
+    "version": "0.88.2",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -2799,7 +2829,7 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   },
   {
     "name": "react-native-screens",
-    "version": "4.30.1",
+    "version": "4.31.0",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },
@@ -3334,6 +3364,12 @@ export const LICENSE_ENTRIES: LicenseEntry[] = [
   {
     "name": "ws",
     "version": "7.5.14",
+    "license": "MIT",
+    "licenseUrl": "https://spdx.org/licenses/MIT.html"
+  },
+  {
+    "name": "ws",
+    "version": "7.5.15",
     "license": "MIT",
     "licenseUrl": "https://spdx.org/licenses/MIT.html"
   },

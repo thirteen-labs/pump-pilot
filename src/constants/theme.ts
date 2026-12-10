@@ -111,6 +111,7 @@ export const Obsidian = {
     section: 16,
     large: 24,
     icon: 24,
+    iconSmall: 14,
     touchTarget: 48,
   },
   radius: {
@@ -176,4 +177,9 @@ export const Palettes: Record<'default' | 'dark' | 'light', AppPalette> = {
   light: paletteFromColors(Colors.light, Colors.light.text, Colors.light.backgroundSelected),
 };
 
+/** Content is capped on wide screens so lines stay readable on tablets and desktop. */
 export const MaxContentWidth = 800;
+
+/** Floating tab bar geometry, shared by the navigator and screen content clearance. */
+export const TabBarHeight = 64;
+export const TabBarMaxWidth = 420;

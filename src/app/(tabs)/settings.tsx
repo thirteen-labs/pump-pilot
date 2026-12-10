@@ -33,8 +33,7 @@ function SettingsRow({ icon, label, value }: SettingsRowProps) {
   return (
     <View style={styles.row}>
       <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+        aria-hidden
         style={styles.rowIcon}
       >
         {icon}
@@ -67,7 +66,8 @@ function AppearanceOption({
     <Pressable
       accessibilityLabel={APPEARANCE_LABELS[mode]}
       accessibilityRole="radio"
-      accessibilityState={{ disabled, selected }}
+      aria-checked={selected}
+      aria-disabled={disabled}
       disabled={disabled}
       onPress={() => onSelect(mode)}
       style={styles.option}
@@ -210,6 +210,25 @@ export default function SettingsScreen() {
         </ObsidianSurface>
       </View>
 
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Service
+        </ObsidianText>
+        <ObsidianSurface>
+          <Link href="/status" asChild>
+            <Pressable accessibilityRole="link" style={styles.statusLink}>
+              <View style={styles.rowContent}>
+                <ObsidianText variant="label">Status</ObsidianText>
+                <ObsidianText variant="supporting">
+                  Server, network, and activity health
+                </ObsidianText>
+              </View>
+              <ObsidianText variant="label">View</ObsidianText>
+            </Pressable>
+          </Link>
+        </ObsidianSurface>
+      </View>
+
       <View style={styles.footer}>
         <ObsidianText variant="muted">Pump Pilot</ObsidianText>
         <ObsidianText selectable variant="muted">
@@ -230,9 +249,9 @@ export default function SettingsScreen() {
           </ObsidianText>
           <ObsidianText variant="bodySecondary">Solana RPC provider</ObsidianText>
           <View style={styles.divider} />
-          <Link href="/licenses" asChild>
-            <Pressable accessibilityRole="link" style={styles.licenseLink}>
-              <ObsidianText variant="label">Licenses</ObsidianText>
+          <Link href="/tools-used" asChild>
+            <Pressable accessibilityRole="link" style={styles.toolLink}>
+              <ObsidianText variant="label">Tools used</ObsidianText>
             </Pressable>
           </Link>
         </ObsidianSurface>
@@ -295,8 +314,14 @@ function createStyles(palette: AppPalette) {
       height: 10,
       width: 10,
     },
-    licenseLink: {
+    statusLink: {
       alignItems: 'center',
+      flexDirection: 'row',
+      gap: palette.spacing.medium,
+      minHeight: palette.spacing.touchTarget,
+    },
+    toolLink: {
+      alignSelf: 'flex-end',
       justifyContent: 'center',
       minHeight: palette.spacing.touchTarget,
     },

@@ -1,19 +1,31 @@
+import { useIsRestoring } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { AppHeaderBrand, AppHeaderProfileButton } from '@/components/app-header';
 import { ObsidianText } from '@/components/obsidian-text';
 import type { AppPalette } from '@/constants/theme';
 import { useAppearance, AppearanceProvider } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
+import { CACHE_BUSTER, CACHE_MAX_AGE_MS, createQueryClient } from '@/services/query-client';
+import { queryPersister } from '@/services/query-persister';
 
 export default function RootLayout() {
+  const queryClient = useMemo(() => createQueryClient(), []);
+
   return (
-    <AppearanceProvider>
-      <AppNavigator />
-    </AppearanceProvider>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister: queryPersister, buster: CACHE_BUSTER, maxAge: CACHE_MAX_AGE_MS }}
+    >
+      <AppearanceProvider>
+        <AppNavigator />
+      </AppearanceProvider>
+    </PersistQueryClientProvider>
   );
 }
 
@@ -25,6 +37,7 @@ function AppNavigator() {
     Inter_700Bold: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
   });
   const { ready, palette, isDark } = useAppearance();
+  const isRestoring = useIsRestoring();
   const styles = usePaletteStyles(createLoadingStyles);
 
   const navigationTheme = useMemo(() => {
@@ -47,16 +60,16 @@ function AppNavigator() {
     throw fontError;
   }
 
-  if (!fontsLoaded || !ready) {
+  if (!fontsLoaded || !ready || isRestoring) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator
-          accessibilityLabel="Loading appearance settings"
+          accessibilityLabel="Preparing the app"
           color={palette.colors.accent}
           size="large"
         />
         <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
-          Loading your appearance settings
+          Preparing your settings and feed
         </ObsidianText>
       </View>
     );
@@ -80,6 +93,8 @@ function AppNavigator() {
       <Stack
         screenOptions={{
           contentStyle: { backgroundColor: palette.colors.background },
+          headerLeft: () => <AppHeaderBrand />,
+          headerRight: () => <AppHeaderProfileButton />,
           headerShadowVisible: false,
           headerStyle: { backgroundColor: palette.colors.background },
           headerTintColor: palette.colors.text,
@@ -93,7 +108,9 @@ function AppNavigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="token-detail" options={{ title: 'Token details' }} />
         <Stack.Screen name="paper-preview" options={{ title: 'Paper preview' }} />
-        <Stack.Screen name="licenses" options={{ title: 'Licenses' }} />
+        <Stack.Screen name="tools-used" options={{ title: 'Tools used' }} />
+        <Stack.Screen name="status" options={{ title: 'Status' }} />
+        <Stack.Screen name="user-profile" options={{ title: 'User profile' }} />
       </Stack>
       <StatusBar style={isDark ? 'light' : 'dark'} />
     </ThemeProvider>

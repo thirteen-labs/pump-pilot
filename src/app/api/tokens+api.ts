@@ -1,11 +1,17 @@
 import { z } from 'zod';
 import { MarketTokenPageSchema } from '@/features/market/contracts';
 import { getDatabase } from '@/server/database/client';
-import { listMarketTokens, type TokenCursor } from '@/server/market/repository';
+import {
+  countMarketTokensByCreator,
+  listMarketTokens,
+  listMarketTokensByCreator,
+  type TokenCursor,
+} from '@/server/market/repository';
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().max(256).optional(),
+  creator: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/).optional(),
 });
 
 function decodeCursor(cursor: string): TokenCursor | null {
@@ -30,6 +36,7 @@ export async function GET(request: Request): Promise<Response> {
   const parsedQuery = querySchema.safeParse({
     limit: url.searchParams.get('limit') ?? undefined,
     cursor: url.searchParams.get('cursor') ?? undefined,
+    creator: url.searchParams.get('creator') ?? undefined,
   });
 
   if (!parsedQuery.success) {
@@ -50,11 +57,30 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
+    if (parsedQuery.data.creator) {
+      const db = getDatabase().db;
+      const [creatorTokens, totalCount] = await Promise.all([
+        listMarketTokensByCreator(db, parsedQuery.data.creator, parsedQuery.data.limit),
+        countMarketTokensByCreator(db, parsedQuery.data.creator),
+      ]);
+      return Response.json(
+        MarketTokenPageSchema.parse({ tokens: creatorTokens, nextCursor: null, totalCount }),
+      );
+    }
+
     const result = await listMarketTokens(
       getDatabase().db,
       parsedQuery.data.limit,
       cursor ?? undefined,
     );
+    // An empty page requested with a cursor means the cursor no longer points
+    // at a row. Report it so the client can recover instead of stalling.
+    if (cursor && result.tokens.length === 0) {
+      return Response.json(
+        { error: { code: 'INVALID_CURSOR', message: 'The token page cursor is invalid.' } },
+        { status: 400 },
+      );
+    }
     const lastToken = result.tokens.at(-1);
     const nextCursor = result.hasMore && lastToken
       ? Buffer.from(JSON.stringify({

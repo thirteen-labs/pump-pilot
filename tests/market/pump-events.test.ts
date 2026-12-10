@@ -57,6 +57,7 @@ describe('parsePumpCreateEvents', () => {
     expect(events).toEqual([{
       eventIndex: 0,
       mint: '4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi',
+      bondingCurve: '8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR',
       name: 'Token',
       symbol: 'TOK',
       creator: 'GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq',

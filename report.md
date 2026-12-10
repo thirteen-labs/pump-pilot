@@ -1,6 +1,6 @@
 # Settings, Appearance, and About Progress Report
 
-**Updated:** 7 December 2026
+**Updated:** 8 December 2026
 
 ## Current progress
 
@@ -8,7 +8,7 @@ The Settings appearance and About feature is implemented and remains in progress
 
 ## Settings completeness follow up
 
-The current Settings page was compared with acceptance criteria AC-1 through AC-10. It already includes the four appearance modes, static API and provider details, and the searchable license screen. No additional Settings content is missing from this feature, so no UI was added.
+The current Settings page was compared with acceptance criteria AC-1 through AC-10. It includes the four appearance modes, static API and provider details, and a Tools used link. The Tools used page shows curated technologies and production licenses summarized by type.
 
 Broader controls such as risk limits, provider configuration, notification preferences, sessions, authorization, and privacy controls belong to feature 23, [Settings and privacy](./docs/scope/product.md). That feature still needs an architecture decision. You can run `/architect settings and privacy` before adding those controls.
 
@@ -16,16 +16,16 @@ Broader controls such as risk limits, provider configuration, notification prefe
 
 1. Settings supports Default, Dark, Light, and System appearance modes. The choice is saved on the device, with native SQLite key value storage and web local storage. Startup waits for hydration and the stored preference.
 2. The appearance choices display as a 2 by 2 grid. Selection remains visible through the radio indicator, without a selected row background.
-3. About App lists the approved API routes and generic Solana RPC provider label. The separate license screen searches package names and license values.
+3. About App lists the approved API routes and generic Solana RPC provider label. The Tools used page lists curated tools and summarizes license types with package counts.
 4. The build time catalog follows production dependencies, including optional and resolved peer dependencies. It reports missing license values and links recognized SPDX identifiers to SPDX. It only uses package license URLs supplied as metadata.
 5. The decorative action icon is hidden from assistive technology through its wrapper. This replaces an `accessible` prop that caused a web console warning.
 6. `spdx-license-ids` is a production dependency because the install hook runs the catalog generator. The generated catalog now contains 566 entries.
 
-Key implementation files include [settings.tsx](<./src/app/(tabs)/settings.tsx>), [appearance-provider.tsx](./src/features/settings/appearance-provider.tsx), [licenses.tsx](./src/app/licenses.tsx), [license-catalog.mjs](./scripts/license-catalog.mjs), and [generate-licenses.mjs](./scripts/generate-licenses.mjs).
+Key implementation files include [settings.tsx](<./src/app/(tabs)/settings.tsx>), [appearance-provider.tsx](./src/features/settings/appearance-provider.tsx), [tools-used.tsx](./src/app/tools-used.tsx), [tools.ts](./src/features/about/tools.ts), [licenses.ts](./src/features/about/licenses.ts), [license-catalog.mjs](./scripts/license-catalog.mjs), and [generate-licenses.mjs](./scripts/generate-licenses.mjs).
 
 ## Review and verification
 
-The code review covered the appearance storage and startup path, palette selection, the Settings controls, license search and external links, and catalog generation. The install hook dependency and web accessibility warning were corrected.
+The code review covered the appearance storage and startup path, palette selection, the Settings controls, the Tools used page and external links, and catalog generation. The install hook dependency and web accessibility warning were corrected.
 
 The following checks passed after the fixes:
 
@@ -40,7 +40,7 @@ The browser page can be opened at [localhost:8081/settings](http://localhost:808
 ## Where another agent can start
 
 1. You can begin with [AGENTS.md](./AGENTS.md), then read the feature row in [scope index](./docs/scope/index.md), [product scope](./docs/scope/product.md), and the build sections of [0005](./docs/specs/0005-settings-appearance-and-about.md).
-2. You can inspect `git status --short` before editing. This checkout is on `main` and has uncommitted changes across Settings, shared theme components, scope files, and other screens. Preserve existing edits. Do not reset, revert, or stage unrelated files.
+2. You can inspect `git status --short` before editing. As of 8 December 2026 this checkout is on `main` with only `src/features/about/licenses.generated.ts` modified, a line-ending artifact with no content diff. The latest commit, `69fa196`, adds the Proposed portfolio accounting spec `0006`. Preserve existing edits. Do not reset, revert, or stage unrelated files.
 3. The next useful workflow step is `/check verify settings appearance and About`. The dedicated `/test`, fresh review, and documentation steps are also still open in scope.
 4. You can use the existing browser page on port 8081 for visual checks. Do not start a replacement server.
 
@@ -55,3 +55,21 @@ The browser page can be opened at [localhost:8081/settings](http://localhost:808
 ## Notes for the next pass
 
 The feature remains In Progress until its separate verify and test steps are completed. npm reported three moderate audit findings during installation; they were not investigated or automatically fixed. npm also reported that the existing `esbuild` install script is blocked by the current install script approval policy. Do not change that policy as part of this feature.
+
+## Session note — 8 December 2026
+
+Re-checked the checkout: `npm run test:logic` (27/27 tests), `npm run lint`, and `npx tsc --noEmit` all pass. No application code was changed; the only dirty file remains the line-ending artifact described above. `expo-doctor`, `server:build`, the live server smoke test, and on-device Android verification were not re-run this session.
+
+## Session note — Tools used replaces the license screen
+
+The Settings "Licenses" entry and `/licenses` route were replaced by a "Tools used" entry and `/tools-used` route. The new page lists curated tools with verified public links and summarizes the generated license catalog by license value with package counts; it does not list individual packages. The generator and its build hooks were kept, so license data still comes from the production lockfile. Spec `0005` and the feature row in `docs/scope/product.md` were updated to match.
+
+Re-checked after the change: `npm run test:logic` (28/28 tests), `npx expo lint`, and `npx tsc --noEmit` all pass. Visual verification on the existing port 8081 page and on-device checks were not run this session.
+
+## Session note — Status center linked from Settings (2026-12-10)
+
+A public Status center shipped this session (`/status`, linked from a new Service section in Settings): server component health via the new `GET /api/health/status` route, device network state via `expo-network`, and a sign-in-required Activity placeholder until authentication exists. Settings appearance/About behaviour is unchanged. Full record: [work/progress-2026-12-10.md](./work/progress-2026-12-10.md). Checks after this session: `npm run test:logic` 93/93, `npx tsc --noEmit` and `npx expo lint` clean, `npm run server:build` succeeds (5 API routes).
+
+## Session note — Bonding-curve spot pricing and paper execution (2026-12-10)
+
+Follow-up build shipped the same day (spec [0016](./docs/specs/0016-bonding-curve-pricing.md)): newly discovered tokens record their Pump.fun bonding-curve account; `GET /api/tokens/:mint/price` serves a live spot estimate from its virtual reserves (rate limited; unavailable states stay explicit); token detail shows spot price and creator history (`?creator=` with exact count); Paper Preview now quotes at the spot estimate (60s TTL) and executes locally through the FIFO ledger at that estimate with zero swap fee, stated in the UI; the market worker heartbeats its checkpoint so Status can tell a live worker from a stalled one. Checks: `npm run test:logic` 107/107 (16 files), typecheck/lint clean, server export succeeds (6 API routes), live price/creator/status/rate-limit smoke tests pass against the local database and RPC. Full record in [work/progress-2026-12-10.md](./work/progress-2026-12-10.md).

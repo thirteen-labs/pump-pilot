@@ -15,6 +15,8 @@ The portfolio must reconcile repeated paper fills and finalized wallet activity 
 
 The current database has market discovery tables but no portfolio ledger or durable portfolio jobs. The existing API patterns use validated inputs, cursor pagination, and a consistent JSON error shape. The app is mobile first and uses Expo Router.
 
+**UI-first slice**: the mobile Portfolio tab ships before authentication and the backend. It offers a Paper/Live toggle with empty paper positions and activity states and a locked Live wallet state. It makes no network requests and shows no balances, cost basis, or profit until real data exists.
+
 ## Requirements
 
 **User stories**:
@@ -227,11 +229,12 @@ No new environment variables. Reuse server only `DATABASE_URL` and `SOLANA_RPC_H
 
 The project uses a Tracer Bullet approach. First prove the paper fill to ledger to API to mobile read path. Then add valuation and the live worker without changing the paper accounting source of truth.
 
-1. Add the initial migration for `Portfolio` and `PortfolioLedgerEntry`; implement the transactional paper fill writer, stable source key checks, and FIFO calculations with focused logic tests, satisfies **AC-1**, **AC-2**, and **AC-3**.
-2. Add the paginated positions and history routes, then connect the Portfolio screen through TanStack Query and the existing fetch transport. Keep mode, cursor, and asset filter in query keys. Invalidate affected reads after mutations and do not optimistically change accounting totals, satisfies **AC-1** and **AC-6**.
-3. Add exact reserve based price marks and deduplicated refresh jobs. Return cached stale marks with a stale label, and return unsupported marks as unpriced. Verify reserve math, the 60 second threshold, and job deduplication, satisfies **AC-5** and **AC-7**.
-4. Add the durable live sync job path, wallet setting, finalized history backfill, and ledger normalization. Add tests for unknown basis, unrecognized movements, retry limits, one active sync, and request cooldown. The job reports incomplete status when the configured RPC cannot provide complete history, satisfies **AC-4** and **AC-7**.
-5. Add minimal audit events, 90 day cleanup, and idempotent portfolio deletion. Gate every route on the accepted authentication subject and test cross owner access before exposing the routes, satisfies **AC-8** and **AC-9**.
+1. Ship the mobile Portfolio shell with a Paper/Live toggle, empty paper positions and activity states, and a locked Live wallet state. It is UI only: no routes, no network requests, and no invented totals. This prepares the mode separation required by **AC-1** without exposing any API.
+2. Add the initial migration for `Portfolio` and `PortfolioLedgerEntry`; implement the transactional paper fill writer, stable source key checks, and FIFO calculations with focused logic tests, satisfies **AC-1**, **AC-2**, and **AC-3**.
+3. Add the paginated positions and history routes, then connect the Portfolio screen through TanStack Query and the existing fetch transport. Keep mode, cursor, and asset filter in query keys. Invalidate affected reads after mutations and do not optimistically change accounting totals, satisfies **AC-1** and **AC-6**.
+4. Add exact reserve based price marks and deduplicated refresh jobs. Return cached stale marks with a stale label, and return unsupported marks as unpriced. Verify reserve math, the 60 second threshold, and job deduplication, satisfies **AC-5** and **AC-7**.
+5. Add the durable live sync job path, wallet setting, finalized history backfill, and ledger normalization. Add tests for unknown basis, unrecognized movements, retry limits, one active sync, and request cooldown. The job reports incomplete status when the configured RPC cannot provide complete history, satisfies **AC-4** and **AC-7**.
+6. Add minimal audit events, 90 day cleanup, and idempotent portfolio deletion. Gate every route on the accepted authentication subject and test cross owner access before exposing the routes, satisfies **AC-8** and **AC-9**.
 
 ## Consequences
 
