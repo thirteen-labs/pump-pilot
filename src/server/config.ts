@@ -5,6 +5,12 @@ const serverEnvironmentSchema = z.object({
   SOLANA_RPC_HTTP_URL: z.string().url(),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   MARKET_POLL_INTERVAL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
+  // Public origin used to build email links (password reset). Optional in
+  // local development, where the dev outbox mailer is used instead.
+  AUTH_PUBLIC_BASE_URL: z.string().url().optional(),
+  // Local-development mailer only: appends outgoing mail (including
+  // one-time codes) to this JSONL file. Never set outside development.
+  AUTH_DEV_OUTBOX_PATH: z.string().min(1).optional(),
 });
 
 export function readServerConfig(

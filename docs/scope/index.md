@@ -17,7 +17,7 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 2 | Coding standards and tooling | Foundation | planned |
 | 3 | Core data model | Foundation | planned |
 | 4 | API foundation | Foundation | planned |
-| 5 | Authentication and sessions | Foundation | planned |
+| 5 | Authentication and sessions | Foundation | in-progress |
 | 6 | Mobile shell and navigation | Foundation | in-progress |
 | 7 | Market discovery worker | Market | done |
 | 8 | Token scanner | Market | in-progress |
@@ -52,7 +52,7 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 
 | Epic | Status rollup | Scope |
 |------|---------------|-------|
-| Foundation | 1 existing, 4 in-progress, 4 planned | [foundation.md](foundation.md) |
+| Foundation | 1 existing, 5 in-progress, 3 planned | [foundation.md](foundation.md) |
 | Market | 1 done, 2 in-progress, 2 planned | [market.md](market.md) |
 | Trading | 1 in-progress, 10 planned | [trading.md](trading.md) |
 | Product | 3 in-progress, 2 planned | [product.md](product.md) |

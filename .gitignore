@@ -35,6 +35,9 @@ yarn-error.*
 .env*
 !.env.example
 
+# local auth dev outbox (contains one-time codes and reset links)
+work/auth-outbox.jsonl
+
 # typescript
 *.tsbuildinfo
 

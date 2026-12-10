@@ -51,13 +51,15 @@ Create the Fastify server, shared response shapes, validation boundary, authenti
 
 - [ ] Design the API foundation (spec): `/architect API foundation`
 
-### 5. Authentication and sessions · needs a decision · GA
+### 5. Authentication and sessions · in-progress · GA
 
 Provide secure sign up, sign in, refresh, sign out, and session recovery for one individual account.
 
 **Done when:** a session survives restart, refresh is rotated, sign out clears sensitive state, and a stolen or expired session is rejected.
 
-- [ ] Design authentication and sessions (spec): `/architect authentication and sessions`
+- [x] Design authentication and sessions (spec): `/architect authentication and sessions` (spec [0017](../specs/0017-authentication-service.md): self-hosted email+password per spec 0010, scrypt hashes, opaque rotating tokens, dev-outbox mailer until a real provider is configured)
+- [x] Build the auth service: register, email verification, sign in, refresh rotation with reuse detection, session list/revoke, sign out, password reset — 12 routes under `src/app/api/auth/**`, migration `0003_auth.sql`. Verified by unit tests plus a 30-check live smoke against the local DB (`work/smoke-auth.mjs`).
+- [ ] Build it: the mobile screens and secure storage are feature #31 and consume `src/features/auth/contracts.ts` unchanged.
 
 ### 6. Mobile shell and navigation · in-progress
 
@@ -108,7 +110,7 @@ Show service health, device connectivity, and sanitized personal activity in one
 - [ ] Build it: `/develop Status center`
   - [x] Add public health aggregation and safe component probes (**AC-2**, **AC-10**, **AC-11**). `GET /api/health/status` returns API/database/market-worker/Solana RPC states with a 3s probe deadline and per-caller rate limiting; no raw errors are exposed.
   - [x] Build the Status route with device connectivity, API reachability, refresh lifecycle, and explicit states (**AC-1**, **AC-3**, **AC-7**, **AC-8**). `/status` screen: Server + Network sections, 30s foreground refresh, retained-but-stale values after a failed refresh.
-  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Blocked on authentication (#5) and the owning signal/execution/risk contracts; the screen shows a sign-in-required state.
+  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Authentication (#5 service) now exists; still blocked on the owning signal/execution/risk event contracts that would feed the activity stream; the screen shows a sign-in-required state.
   - [ ] Link Status from Settings and handle partial failures, stale data, and privacy boundaries (**AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**). Settings link, partial-failure and stale handling done; auth-failure clearing waits on the Activity feed.
 - [ ] Verify it: `/check verify Status center`
 - [ ] Test it: `/test Status center`

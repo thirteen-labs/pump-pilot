@@ -24,6 +24,7 @@ async function main() {
     const migrations = [
       '0001_market_discovery.sql',
       '0002_bonding_curve.sql',
+      '0003_auth.sql',
     ];
     await sql.begin(async (transaction) => {
       for (const file of migrations) {

@@ -71,6 +71,12 @@ For native builds, set `EXPO_PUBLIC_API_URL` to a reachable HTTPS origin of this
 | `GET /api/tokens?creator=<address>&limit=<1-100>` | A creator's newest discovered tokens plus exact `totalCount` (creator history over the discovered set) |
 | `GET /api/tokens/:mint` | A single token (including its bonding-curve account when recorded), or `404` when unknown |
 | `GET /api/tokens/:mint/price` | Live spot estimate from the token's bonding-curve reserves (`status: 'fresh'`, `'completed'` after graduation, or `'unavailable'` with nulls); `503` when the RPC check itself fails; rate limited per caller |
+| `POST /api/auth/register` | Create account + email a 6-digit verification code (`201` challenge; generic accepted shape when the email already has an account) |
+| `POST /api/auth/verify-email` · `POST /api/auth/resend-verification` | Exchange code for a session; resend respecting the cooldown |
+| `POST /api/auth/sign-in` | Session tokens, a verification challenge for unverified accounts, or a generic `401` |
+| `POST /api/auth/refresh` | Rotate a refresh token (presenting an already-rotated token revokes the session) |
+| `POST /api/auth/sign-out` · `GET /api/auth/sessions` · `DELETE /api/auth/sessions/:id` · `POST /api/auth/sessions/revoke-others` | Bearer-authenticated session management |
+| `POST /api/auth/password-reset/request` · `/consume` · `/complete` | Generic-`200` request, single-use token check, completion (revokes all sessions) |
 | `GET /api/health/live` | Liveness — `200` while the Node process is running |
 | `GET /api/health/ready` | Readiness — `200` when PostgreSQL is reachable, otherwise `503` |
 | `GET /api/health/status` | Public aggregate status — per-component `operational`/`degraded`/`unavailable`/`unknown` for API, database, market worker and Solana RPC, each with a check time; always `200`, rate limited per caller (`429` when exceeded) |
@@ -88,7 +94,7 @@ npm run lint         # ESLint
 npx tsc --noEmit     # strict typecheck
 npm run test:logic   # Vitest logic suites
 npx expo-doctor      # dependency/config check
-npm run db:migrate   # apply drizzle/0001_market_discovery.sql + 0002_bonding_curve.sql
+npm run db:migrate   # apply drizzle/0001_market_discovery.sql + 0002_bonding_curve.sql + 0003_auth.sql
 npm run db:backfill-bonding-curves -- --dry-run  # backfill pre-0002 rows with PDA-derived, RPC-verified bonding curves
 npm run server:build # expo export --platform web
 npm run server:start # run the Node server and market worker
@@ -118,4 +124,4 @@ Keep non-route code outside `src/app/`.
 
 ## Status
 
-Verified on 2026-12-10: lint, strict typecheck, 114 Vitest tests (17 files), `expo-doctor` (20/20), server export (6 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, price rate-limit, and bonding-curve backfill smoke checks. The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, and the on-device paper wallet/ledger with spot-estimate execution shipped this session. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.
+Verified on 2026-12-10: lint, strict typecheck, 128 Vitest tests (19 files), `expo-doctor` (20/20), server export (18 API routes), and live worker → PostgreSQL → API runs against the local database all pass — including spot-price, creator-history, status-heartbeat, price rate-limit, bonding-curve backfill, and full auth-flow smoke checks (register → verify → sign-in → refresh rotation/reuse → session revocation → password reset). The Status center (`/status`, linked from Settings), token discovery signals with spot price and creator history on token detail, the on-device paper wallet/ledger with spot-estimate execution, and the self-hosted authentication service (spec 0017: email + password, verified email, rotating refresh sessions, password reset; local dev mail via `AUTH_DEV_OUTBOX_PATH`) shipped this session. Mobile sign-in screens (#31) are the remaining auth consumer. No on-device Android verification has been done yet. See [docs/scope/index.md](docs/scope/index.md) for feature status, [work/progress-2026-12-10.md](work/progress-2026-12-10.md) for the session-by-session record, and [docs/specs/](docs/specs/) for the decisions behind the current architecture.
