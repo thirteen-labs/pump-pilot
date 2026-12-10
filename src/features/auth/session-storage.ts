@@ -64,6 +64,25 @@ export function isRefreshTokenExpired(session: StoredSession, nowMs: number = Da
   return new Date(session.refreshExpiresAt).getTime() <= nowMs;
 }
 
+export type HydrationPlan = 'signed-out' | 'commit' | 'refresh-expired' | 'refresh-first';
+
+/**
+ * Pure hydration decision for a stored record (spec 0010 AC-9):
+ * - no record: signed out
+ * - access token still usable: commit it as signed in
+ * - access stale and refresh token dead: clear with the expired notice
+ * - access stale but refresh alive: refresh before anyone is signed in
+ */
+export function resolveHydrationPlan(
+  session: StoredSession | null,
+  nowMs: number = Date.now(),
+): HydrationPlan {
+  if (!session) return 'signed-out';
+  if (!isAccessTokenStale(session, nowMs)) return 'commit';
+  if (isRefreshTokenExpired(session, nowMs)) return 'refresh-expired';
+  return 'refresh-first';
+}
+
 /**
  * In-memory adapter. Used on web (SecureStore is unavailable there)
  * and whenever the native store reports itself unavailable — sessions

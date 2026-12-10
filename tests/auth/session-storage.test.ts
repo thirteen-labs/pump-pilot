@@ -6,6 +6,7 @@ import {
   isAccessTokenStale,
   isRefreshTokenExpired,
   parseStoredSession,
+  resolveHydrationPlan,
   sessionFromResponse,
   type StoredSession,
 } from '../../src/features/auth/session-storage';
@@ -85,6 +86,34 @@ describe('expiry checks', () => {
     expect(isRefreshTokenExpired(storedSession(), now)).toBe(false);
     const after = new Date('2027-01-09T18:45:01.000Z').getTime();
     expect(isRefreshTokenExpired(storedSession(), after)).toBe(true);
+  });
+});
+
+describe('resolveHydrationPlan', () => {
+  const now = new Date('2026-12-10T18:45:00.000Z').getTime();
+
+  it('signs out when nothing is stored', () => {
+    expect(resolveHydrationPlan(null, now)).toBe('signed-out');
+  });
+
+  it('commits a stored session whose access token is still usable', () => {
+    expect(resolveHydrationPlan(storedSession(), now)).toBe('commit');
+  });
+
+  it('refreshes first when access is stale but refresh is alive', () => {
+    const afterAccess = new Date('2026-12-10T19:05:00.000Z').getTime();
+    expect(resolveHydrationPlan(storedSession(), afterAccess)).toBe('refresh-first');
+    // Inside the 60 second skew window already counts as stale.
+    const nearExpiry = new Date('2026-12-10T18:59:30.000Z').getTime();
+    expect(resolveHydrationPlan(storedSession(), nearExpiry)).toBe('refresh-first');
+  });
+
+  it('clears when the refresh token is dead too', () => {
+    const dead = storedSession({
+      accessExpiresAt: '2026-12-10T18:00:00.000Z',
+      refreshExpiresAt: '2026-12-10T18:30:00.000Z',
+    });
+    expect(resolveHydrationPlan(dead, now)).toBe('refresh-expired');
   });
 });
 

@@ -10,7 +10,7 @@ import { AppHeaderBrand, AppHeaderProfileButton } from '@/components/app-header'
 import { ObsidianText } from '@/components/obsidian-text';
 import type { AppPalette } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
-import { DISCOVER_DESTINATION } from '@/features/auth/navigation';
+import { DISCOVER_DESTINATION, resolveGuardAction } from '@/features/auth/navigation';
 import { useAppearance, AppearanceProvider } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 import { CACHE_BUSTER, CACHE_MAX_AGE_MS, createQueryClient } from '@/services/query-client';
@@ -148,11 +148,9 @@ function AuthGuard() {
     const key = `${status}:${segmentKey}`;
     if (handledRef.current === key) return;
 
-    const [root, leaf] = segments;
-    const inAuthGroup = root === '(auth)';
-    const isResetPassword = inAuthGroup && leaf === 'reset-password';
+    const action = resolveGuardAction(status, segments);
 
-    if (status === 'signed-out' && root === 'sessions') {
+    if (action === 'protect-sessions') {
       handledRef.current = key;
       if (auth.consumeSignOutSuppression()) {
         // The user just signed out from here on purpose: go browse
@@ -165,7 +163,7 @@ function AuthGuard() {
       return;
     }
 
-    if (status === 'signed-in' && inAuthGroup && !isResetPassword) {
+    if (action === 'restore-pending') {
       handledRef.current = key;
       router.replace(auth.takePendingDestination() as Href);
     }

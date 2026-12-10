@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import { ApiError } from '@/services/data-api';
 
 import {
-  isSessionInvalidError,
+  isDefinitiveSessionEnd,
   refreshSession,
   signOut as signOutRequest,
 } from './client';
@@ -22,7 +22,7 @@ import { isAllowedDestination, resolvePendingDestination } from './navigation';
 import { createSecureSessionStorage } from './secure-session-storage';
 import {
   isAccessTokenStale,
-  isRefreshTokenExpired,
+  resolveHydrationPlan,
   sessionFromResponse,
   type SessionStorageAdapter,
   type StoredSession,
@@ -52,7 +52,7 @@ type AuthContextValue = {
   getAccessToken: () => Promise<string | null>;
   /** Adopts a fresh session response (sign-in / verify / refresh). */
   applySessionResponse: (response: AuthSessionResponse) => Promise<void>;
-  /** Server-confirmed sign out; throws (and keeps the session) on failure. */
+  /** Server-confirmed sign out. A session the server already ended clears locally; other failures throw and keep the session. */
   signOut: () => Promise<void>;
   /** Ends the local session after a server-side 401; keeps the destination. */
   expireSession: () => void;
@@ -137,12 +137,13 @@ export function AuthProvider({
     const flight = (async () => {
       try {
         const response = await refreshSession(current.refreshToken, currentDeviceInfo());
+        if (sessionRef.current !== current) return null; // Cleared or replaced while in flight.
         const next = sessionFromResponse(response);
         await storage.save(next);
         commitSession(next);
         return next.accessToken;
       } catch (error) {
-        if (isSessionInvalidError(error) || (error instanceof ApiError && error.status === 401)) {
+        if (isDefinitiveSessionEnd(error)) {
           expireSession();
         }
         // Network/other failures keep the stored session for a later retry.
@@ -165,25 +166,23 @@ export function AuthProvider({
   // Hydration: restore the stored session, refreshing once if the
   // access token is already stale. A dead refresh token ends the
   // session with the expired notice; a network failure keeps the
-  // stored session so the app still opens signed-in locally.
+  // stored record but stays signed out until the server confirms it.
   useEffect(() => {
     let active = true;
     void (async () => {
       const stored = await storage.load();
       if (!active) return;
-      if (!stored) {
+      const plan = resolveHydrationPlan(stored);
+      if (!stored || plan === 'signed-out') {
         setStatus('signed-out');
         return;
       }
-      if (!isAccessTokenStale(stored)) {
+      if (plan === 'commit') {
         commitSession(stored);
         return;
       }
-      if (isRefreshTokenExpired(stored)) {
-        sessionRef.current = null;
-        setStatus('signed-out');
-        setNotice('session-expired');
-        await storage?.clear();
+      if (plan === 'refresh-expired') {
+        await clearLocalSession({ notice: 'session-expired', clearPendingDestination: false });
         return;
       }
       sessionRef.current = stored;
@@ -192,15 +191,17 @@ export function AuthProvider({
       if (accessToken) {
         setStatus('signed-in');
       } else if (sessionRef.current === stored) {
-        // Refresh unavailable (offline): keep the stored session.
-        commitSession(stored);
+        // Refresh could not complete (offline): keep the stored record
+        // for the next launch or sign in, but do not present it as
+        // signed in until the server confirms it (spec 0010 AC-9).
+        setStatus('signed-out');
       }
       // Otherwise refreshNow hard-expired the session already.
     })();
     return () => {
       active = false;
     };
-  }, [commitSession, refreshNow, storage]);
+  }, [clearLocalSession, commitSession, refreshNow, storage]);
 
   // Proactive refresh shortly before the access token goes stale.
   useEffect(() => {
@@ -231,9 +232,20 @@ export function AuthProvider({
       if (!sessionRef.current) return; // Already ended by a hard expiry.
       throw new ApiError('The server could not be reached.', 0, 'NETWORK_ERROR');
     }
-    // Throws on failure: the local session stays intact until the
-    // server confirms invalidation (spec 0010 AC-8).
-    await signOutRequest(token);
+    try {
+      await signOutRequest(token);
+    } catch (error) {
+      // A definitive rejection means the server session is already
+      // ended (revoked elsewhere): that end state is what sign out
+      // wants, so clear locally instead of trapping the user in
+      // retries that can never succeed. Network and other failures
+      // still throw and keep the session (spec 0010 AC-8).
+      if (isDefinitiveSessionEnd(error)) {
+        await clearLocalSession({ notice: null, clearPendingDestination: true, explicitSignOut: true });
+        return;
+      }
+      throw error;
+    }
     await clearLocalSession({ notice: null, clearPendingDestination: true, explicitSignOut: true });
   }, [clearLocalSession, getAccessToken]);
 

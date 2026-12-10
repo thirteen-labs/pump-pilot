@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HOME_DESTINATION,
   isAllowedDestination,
+  resolveGuardAction,
   resolvePendingDestination,
 } from '../../src/features/auth/navigation';
 
@@ -20,6 +21,34 @@ describe('resolvePendingDestination', () => {
     expect(resolvePendingDestination('https://evil.example/phish')).toBe(HOME_DESTINATION);
     expect(resolvePendingDestination('/(auth)/sign-in')).toBe(HOME_DESTINATION);
     expect(resolvePendingDestination('/not-a-route')).toBe(HOME_DESTINATION);
+  });
+});
+
+describe('resolveGuardAction', () => {
+  it('protects /sessions only when signed out', () => {
+    expect(resolveGuardAction('signed-out', ['sessions'])).toBe('protect-sessions');
+    expect(resolveGuardAction('signed-in', ['sessions'])).toBe('none');
+    expect(resolveGuardAction('hydrating', ['sessions'])).toBe('none');
+  });
+
+  it('restores the pending destination from auth entry screens when signed in', () => {
+    expect(resolveGuardAction('signed-in', ['(auth)', 'sign-in'])).toBe('restore-pending');
+    expect(resolveGuardAction('signed-in', ['(auth)', 'create-account'])).toBe('restore-pending');
+    expect(resolveGuardAction('signed-in', ['(auth)', 'verify-email'])).toBe('restore-pending');
+    expect(resolveGuardAction('signed-in', ['(auth)'])).toBe('restore-pending');
+  });
+
+  it('keeps reset password reachable while signed in', () => {
+    expect(resolveGuardAction('signed-in', ['(auth)', 'reset-password'])).toBe('none');
+  });
+
+  it('leaves public shells and signed out auth screens alone', () => {
+    expect(resolveGuardAction('signed-out', ['(tabs)', 'discover'])).toBe('none');
+    expect(resolveGuardAction('signed-out', ['(tabs)', 'settings'])).toBe('none');
+    expect(resolveGuardAction('signed-out', ['(auth)', 'sign-in'])).toBe('none');
+    expect(resolveGuardAction('signed-in', ['(tabs)', 'index'])).toBe('none');
+    expect(resolveGuardAction('signed-out', [])).toBe('none');
+    expect(resolveGuardAction('hydrating', ['(auth)', 'sign-in'])).toBe('none');
   });
 });
 

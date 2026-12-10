@@ -80,8 +80,22 @@ export function isSessionInvalidError(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'SESSION_INVALID';
 }
 
+/**
+ * True when the server has definitively ended the session, so local
+ * state should clear instead of retrying: an explicit invalid session
+ * code, or any 401 from an authenticated call.
+ */
+export function isDefinitiveSessionEnd(error: unknown): boolean {
+  return isSessionInvalidError(error) || (error instanceof ApiError && error.status === 401);
+}
+
 export function isRateLimitError(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'RATE_LIMITED';
+}
+
+/** True only when the server says the reset token itself is dead. */
+export function isInvalidResetTokenError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'INVALID_TOKEN';
 }
 
 function bearerHeaders(accessToken: string): Record<string, string> {

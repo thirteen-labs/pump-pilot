@@ -8,6 +8,7 @@ import {
   authErrorMessage,
   completePasswordReset,
   consumePasswordReset,
+  isInvalidResetTokenError,
   validatePasswordConfirmation,
   validatePasswordPresent,
   type ResetLinkState,
@@ -34,6 +35,7 @@ export default function ResetPasswordScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const consumedForRef = useRef<string | null>(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
 
   const urlToken = Array.isArray(params.token) ? params.token[0] : params.token;
 
@@ -60,8 +62,12 @@ export default function ResetPasswordScreen() {
         const state = await consumePasswordReset(token);
         if (active) setLinkState(state);
       } catch (error) {
-        if (active) {
-          setFormError(authErrorMessage(error));
+        if (!active) return;
+        setFormError(authErrorMessage(error));
+        // Only a dead token ends the flow. A network failure may hit a
+        // perfectly valid link, so stay on the checking state with a
+        // retry instead of declaring the link invalid.
+        if (isInvalidResetTokenError(error)) {
           setLinkState('invalid');
         }
       }
@@ -69,7 +75,7 @@ export default function ResetPasswordScreen() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, checkAttempt]);
 
   const goToRecovery = () => router.replace('/(auth)/recover-account');
 
@@ -91,6 +97,21 @@ export default function ResetPasswordScreen() {
         <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
           Checking your reset link…
         </ObsidianText>
+        {formError ? (
+          <>
+            <ObsidianText accessibilityLiveRegion="assertive" variant="supporting">
+              {formError}
+            </ObsidianText>
+            <AuthPrimaryButton
+              label="Try again"
+              onPress={() => {
+                consumedForRef.current = null;
+                setFormError(null);
+                setCheckAttempt((attempt) => attempt + 1);
+              }}
+            />
+          </>
+        ) : null}
       </AuthScreenShell>
     );
   }
@@ -127,7 +148,13 @@ export default function ResetPasswordScreen() {
         router.replace('/(auth)/sign-in');
       } catch (error) {
         setFormError(authErrorMessage(error));
-        setLinkState('invalid');
+        // The server checks password policy before consuming the token,
+        // so validation, rate limit, and network failures leave the
+        // link valid: stay on the form so the user can correct and
+        // resubmit. Only a dead token ends the flow.
+        if (isInvalidResetTokenError(error)) {
+          setLinkState('invalid');
+        }
       } finally {
         setSubmitting(false);
       }

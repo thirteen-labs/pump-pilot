@@ -5,6 +5,8 @@ import {
   GENERIC_CREDENTIALS_COPY,
   authErrorMessage,
   formatRetryAfter,
+  isDefinitiveSessionEnd,
+  isInvalidResetTokenError,
   isRateLimitError,
   isSessionInvalidError,
   validateEmail,
@@ -62,6 +64,24 @@ describe('error predicates', () => {
     expect(isSessionInvalidError(new Error('x'))).toBe(false);
     expect(isRateLimitError(new ApiError('x', 429, 'RATE_LIMITED'))).toBe(true);
     expect(isRateLimitError(new ApiError('x', 503, 'EMAIL_UNAVAILABLE'))).toBe(false);
+  });
+
+  it('identifies definitive session ends (invalid code or any 401)', () => {
+    expect(isDefinitiveSessionEnd(new ApiError('x', 401, 'SESSION_INVALID'))).toBe(true);
+    expect(isDefinitiveSessionEnd(new ApiError('x', 401, 'INVALID_CREDENTIALS'))).toBe(true);
+    expect(isDefinitiveSessionEnd(new ApiError('x', 403, 'FORBIDDEN'))).toBe(false);
+    expect(isDefinitiveSessionEnd(new ApiError('x', 0, 'NETWORK_ERROR'))).toBe(false);
+    expect(isDefinitiveSessionEnd(new ApiError('x', 429, 'RATE_LIMITED', 10))).toBe(false);
+    expect(isDefinitiveSessionEnd(new Error('x'))).toBe(false);
+    expect(isDefinitiveSessionEnd(undefined)).toBe(false);
+  });
+
+  it('identifies only a truly dead reset link, not correctable failures', () => {
+    expect(isInvalidResetTokenError(new ApiError('x', 400, 'INVALID_TOKEN'))).toBe(true);
+    expect(isInvalidResetTokenError(new ApiError('x', 400, 'VALIDATION_FAILED'))).toBe(false);
+    expect(isInvalidResetTokenError(new ApiError('x', 429, 'RATE_LIMITED', 30))).toBe(false);
+    expect(isInvalidResetTokenError(new ApiError('x', 0, 'NETWORK_ERROR'))).toBe(false);
+    expect(isInvalidResetTokenError(new Error('x'))).toBe(false);
   });
 });
 
