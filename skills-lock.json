@@ -1,5 +1,12 @@
 {
   "skills": {
+    "add-expo-secure-store-keystore": {
+      "commit": "3b1834833207216d8b15f98cbc04b47b3a2a2981",
+      "computedHash": "18c30d27654648b84b87e784e92fdb9945d0039942aa540e882135d7f5108af8",
+      "skillPath": "skills/add-expo-secure-store-keystore/SKILL.md",
+      "source": "khadinakbarlabs/expo-mobile-app-builder",
+      "sourceType": "github"
+    },
     "expo-data-fetching": {
       "commit": "d7589dd9875ad491421babcd1cc530a330cee9d4",
       "computedHash": "bda9f3549d963b6c518f1c34646b55cc1ec751ed69c128356b7ecb2f371d6c94",

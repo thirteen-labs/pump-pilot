@@ -86,16 +86,16 @@ Build the mobile account entry, verification, recovery, and session management s
 
 **Done when:** account creation reaches a verified session, recovery returns to sign in, protected navigation restores its destination safely, and users can review or revoke other sessions without exposing credentials.
 
-**Spec**: [0010](../specs/0010-authentication-screens.md)
+**Spec**: [0010](../specs/0010-authentication-screens/index.md)
 
 - [x] Design sign in and session screens (spec): `/architect sign in and session screens`
-- [x] Build it: `/develop sign in and session screens` (spec [0010](../specs/0010-authentication-screens.md) steps 2–4)
+- [x] Build it: `/develop sign in and session screens` (spec [0010](../specs/0010-authentication-screens/index.md) steps 2–4)
   - [x] Add the auth route group, session hydration, route guards, sign in, account creation, and email verification (**AC-1** to **AC-3**, **AC-5**, **AC-6**, **AC-9**, **AC-10**). `src/app/(auth)/{sign-in,create-account,verify-email}.tsx`, `AuthProvider` hydration + root `AuthGuard`, SecureStore session storage (`src/features/auth/`).
   - [x] Add account recovery, reset link handling, and safe error states (**AC-4**, **AC-5**, **AC-10**, **AC-11**). `recover-account` + `reset-password` + `/auth/reset` landing; token held in memory only, stripped from the route on arrival; generic copy per the spec error table (`src/features/auth/client.ts`).
   - [x] Add Settings entry, protected session list, remote revocation, sign out, and session cleanup (**AC-6** to **AC-11**). Settings Account row → Sign in / Sessions; `/sessions` guarded, confirmation panels, server-confirmed-only removal and sign-out; query cache cleared when the session ends.
 - [ ] Verify it: `/check verify sign in and session screens`
-- [ ] Test it: `/test sign in and session screens`
-- [ ] Review it (fresh model): `/check review sign in and session screens`
+- [x] Test it: `/test sign in and session screens` (44 logic tests under `tests/auth/`: client error mapping, session storage expiry and hydration plan, navigation allowlist and guard decision table; plus 10 data-api command tests under `tests/services/`; part of the 168 test logic suite)
+- [x] Review it (fresh model): `/check review sign in and session screens` (findings in `docs/reviews/2026-12-11-main.md`; verdict Changes requested, 0 blockers, 4 majors; same model family as author in this harness, so independence is limited)
 - [ ] Document it: `/document sign in and session screens`
 
 ### 32. Status center · in-progress · GA

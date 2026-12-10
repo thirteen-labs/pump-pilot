@@ -163,7 +163,7 @@ Server and Network endpoints are public. The aggregate endpoint allows 30 reques
 - `src/app/api/health/live+api.ts` (process liveness)
 - `src/app/api/health/ready+api.ts` (database readiness)
 - `docs/scope/operations.md` (internal observability and recovery scope)
-- `docs/specs/0010-authentication-screens.md` (session expiry behavior)
+- `docs/specs/0010-authentication-screens/index.md` (session expiry behavior)
 
 **Links** (web verified only, `sources+links` level only):
 - Expo Network SDK 58 documentation: https://docs.expo.dev/versions/v58.0.0/sdk/network/

@@ -195,7 +195,7 @@ Both screens and all inbox or preference API operations require a valid session.
 **Project sources** (verifiable, in this repo):
 - `AGENTS.md` (Expo Router, SDK version, and mobile implementation rules)
 - `docs/specs/0005-settings-appearance-and-about.md` (Settings location and shared theme components)
-- `docs/specs/0010-authentication-screens.md` (authenticated routes and destination restoration)
+- `docs/specs/0010-authentication-screens/index.md` (authenticated routes and destination restoration)
 - `docs/scope/product.md` (Push Alerts feature #24)
 
 **Links** (web verified only, `sources+links` level only):

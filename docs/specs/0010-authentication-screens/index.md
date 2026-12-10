@@ -1,17 +1,11 @@
 # 0010. Sign in and session screens
 
 **Date**: 2026-12-08
-**Status**: Implemented (screens, 2026-12-10) against the spec [0017](0017-authentication-service.md) service; on-device verification pending
+**Status**: In Progress
 
 ## Summary
 
 This spec designs the mobile screens for account entry, email verification, password recovery, and session management. It uses email and password, asks new users to verify their email, and lets them review and revoke signed in devices. Authentication rules and API details remain owned by the separate Authentication and sessions feature.
-
-## Context
-
-The app has no sign in or session routes. Settings currently says authentication is not configured, and the mobile shell has no account guard. The product scope calls for sign up, sign in, session recovery, remote session removal, and sign out, but the authentication provider, API contract, and token handling have not been designed.
-
-This work is limited to the mobile screen contract. It does not select an authentication provider, implement password rules, or store credentials. Public Discover remains usable while protected account and trading actions require a valid session.
 
 ## Requirements
 
@@ -33,55 +27,11 @@ This work is limited to the mobile screen contract. It does not select an authen
 - **AC-10**: Screens handle loading, empty session lists, API errors, resend cooldowns, and invalid input without losing the email field unnecessarily. All actions have accessible names and at least 48 dp touch targets, and remain usable with larger text.
 - **AC-11**: Passwords, verification codes, reset tokens, and session credentials are never displayed in logs or copied into navigation labels. No auth or session data is stored by these screens outside the auth service's approved secure storage.
 
-## Options considered
-
-### Option 1: Add only a sign in screen
-
-Add a sign in form and defer account creation, recovery, verification, and session review.
-
-**Pros**:
-- Smallest first screen change.
-- Can be built before the complete account journey is known.
-
-**Cons**:
-- Users have no in app account creation or recovery path.
-- It does not meet the product need to inspect and revoke other sessions.
-
-### Option 2: Design account entry and session management as one mobile flow
-
-Provide sign in, account creation, email verification, recovery, reset, and session management screens while leaving authentication rules and storage to their owning feature.
-
-**Pros**:
-- Gives each account access state a clear destination and recovery path.
-- Makes protected navigation and session revocation visible in the app.
-- Keeps the screen work separate from provider and credential decisions.
-
-**Cons**:
-- These screens cannot make real requests until the auth service contract exists.
-- Deep links from email require app link configuration in the auth implementation.
-
-### Option 3: Add wallet signature as account sign in
-
-Use a connected wallet signature as the primary app identity and session entry method.
-
-**Pros**:
-- Avoids a separate password for users who already manage a wallet.
-
-**Cons**:
-- Couples account access to wallet availability and signing.
-- The product keeps wallet tracking separate and read only, so wallet signing is not an appropriate default sign in requirement.
-
 ## Decision
 
 **Chosen option**: Option 2: Design account entry and session management as one mobile flow.
 
 Use email and password for account entry, require email verification, use a single use reset link for recovery, and show active sessions without location or IP details. Keep account and session operations in the auth service, not in screen state.
-
-## Rationale
-
-The scope already includes account creation, sign in, recovery, session rotation, and remote session removal. Planning only a sign in form would leave users without the other required access paths. A single mobile flow gives those operations clear screens while keeping the auth provider and storage decisions in the separate server feature.
-
-Password recovery and session revocation are security sensitive. The UI therefore uses generic recovery confirmation, does not expose passwords or tokens, and treats server invalidation as authoritative. Discover remains public, so new users can inspect market data without first creating an account.
 
 ## Feature design
 
@@ -213,6 +163,8 @@ Use the project Tracer Bullet approach. The first usable path should create an a
 
 **Implementation note (2026-12-10)**: steps 2–4 are built. Routes live in `src/app/(auth)/` plus `/auth/reset` (link landing) and `/sessions`; `src/features/auth/` owns the client, SecureStore-backed session storage (memory-only on web), hydration/refresh, and the route guard in `src/app/_layout.tsx`. The challenge ID, reset token, and pending destination stay in memory only; the guard is the single owner of the post-sign-in replace. Verified by 20 new logic tests (148 total), a 14-check live client smoke (`work/smoke-auth-client.ts`) against the local server, and a clean web export. Remaining: `/check verify`, on-device tap-through (needs a development build for SecureStore), and configuring a real mail provider + `AUTH_PUBLIC_BASE_URL` app-link association.
 
+**Debug note (2026-12-11)**: fixes from `docs/reviews/2026-12-11-main.md` are built. Sign out treats a definitive server rejection (invalid session or any 401) as already ended and clears local state instead of looping. Reset completion and the reset link check end the flow only on a dead token (`INVALID_TOKEN`); validation, rate-limit, and network failures keep the form (with a Try again path for the link check). Hydration no longer presents a stored session as signed in until the server confirms it, and an in-flight refresh cannot resurrect a cleared session. The guard decision, hydration plan, and data-api command behavior now have logic tests (168 total). Scripted re-verify steps live in [verify.md](verify.md); the first `/check verify` run stays BLOCKED until its AC-5, AC-9, and AC-10 gaps are closed on a device or development build.
+
 ## Consequences
 
 **Positive**:
@@ -230,25 +182,9 @@ Use the project Tracer Bullet approach. The first usable path should create an a
 
 ## Follow-up
 
-- [x] Design the Authentication and sessions service, including provider, password policy, verification and reset lifetimes, rate limits, API routes, refresh rotation, and secure device storage. (Spec [0017](0017-authentication-service.md), implemented 2026-12-10.)
+- [x] Design the Authentication and sessions service, including provider, password policy, verification and reset lifetimes, rate limits, API routes, refresh rotation, and secure device storage. (Spec [0017](../0017-authentication-service.md), implemented 2026-12-10.)
 - [x] Confirm app link and web fallback behavior for password reset links as part of auth implementation. (Landing route `/auth/reset` moves the token into memory and replaces immediately; the public host association itself is the next follow-up.)
 - [ ] Decide whether multi factor or step up verification is needed for protected or live actions in the auth and live authorization designs.
 - [ ] Configure the auth application host, reset URL association, app link handling, and web fallback.
 
-## References
-
-**Project sources**:
-- `AGENTS.md`, Android first Expo app, Expo Router, mobile first implementation rules.
-- `docs/scope/foundation.md`, Authentication and sessions acceptance intent, and public versus protected navigation.
-- `docs/specs/0002-mobile-ui-foundation.md`, existing Obsidian shell and initial screen conventions.
-- Current Settings and paper preview routes, existing shared screen and theme components.
-
-**Practices & standards**:
-- Avoid account enumeration in sign in and password recovery messages.
-- Use single use, expiring password reset tokens and verify session invalidation on logout and remote revoke.
-
-**Links**:
-- [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
-- [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
-- [OWASP Email Validation and Verification Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)
-- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+Decision record: [rationale.md](rationale.md) · Verify steps: [verify.md](verify.md)

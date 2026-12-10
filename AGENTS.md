@@ -1,5 +1,12 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Stack
+
+- **Language / Runtime**: TypeScript, Node (Expo Server adapter)
+- **Framework**: Expo SDK 58, React Native, Expo Router (file based web screens and API routes)
+- **Key dependencies**: PostgreSQL with Drizzle ORM, Solana RPC over HTTP and WebSocket, Zod contracts, TanStack Query
+- **Package manager**: npm (single root project, no workspaces)
+
 ## Build approach
 
 Tracer Bullet. Prove one real path through the mobile app, API, database, worker, and paper trading loop before expanding breadth. Source: `docs/scope/index.md`.
@@ -24,7 +31,9 @@ npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm run test:logic          # run the Vitest logic suites
-npm run db:migrate          # apply drizzle/0001_market_discovery.sql
+npm run licenses:generate   # regenerate the license catalog (start scripts run it too)
+npm run db:migrate          # apply the drizzle migrations (0001 discovery, 0002 bonding curve, 0003 auth)
+npm run db:backfill-bonding-curves # fill missing bonding curves from verified PDA derivation
 npm run server:build        # export the web build consumed by the Node server
 npm run server:start        # start the Node server and market worker
 ```
@@ -47,6 +56,11 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- Path alias `@/*` maps to `src/*`. App screens, components, hooks, and API handlers use it. Inside `src/features/` and `src/server/`, prefer relative imports so pure modules load under Vitest and tsx.
+- All client HTTP goes through `src/services/data-api.ts`. No direct `fetch` in screens or features. Mutations use single attempt commands; only GET reads retry (offline or 503 `MARKET_UNAVAILABLE`).
+- `src/server/**` is server only code. Only `src/app/api/**` handlers and `scripts/**` may import it. Shared contracts in `src/features/*/contracts.ts` may be imported by server code.
+- Required env: server `DATABASE_URL` and `SOLANA_RPC_HTTP_URL`; native client `EXPO_PUBLIC_API_URL` (web uses same origin relative `/api`). Optional server vars: `AUTH_PUBLIC_BASE_URL`, `AUTH_DEV_OUTBOX_PATH`, `PORT`, `MARKET_POLL_INTERVAL_MS`.
+- `src/features/about/licenses.generated.ts` is generated. Never hand edit it. Regenerate with `npm run licenses:generate` (start scripts run it too).
 
 # New Additional Rules
 
@@ -68,4 +82,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - [expo-overview](.agents/skills/expo-overview/): `expo/skills`, Expo SDK entry point and versioned guidance.
 - [expo-project-structure](.agents/skills/expo-project-structure/): `expo/skills`, placement guidance for new Expo apps; do not restructure this existing app.
 - [expo-data-fetching](.agents/skills/expo-data-fetching/): `expo/skills`, data requests, caching, offline support, and loading/error states.
+- [add-expo-secure-store-keystore](.agents/skills/add-expo-secure-store-keystore/): `khadinakbarlabs/expo-mobile-app-builder`, expo-secure-store on Android Keystore for auth tokens and secrets (SDK 58 currency unconfirmed).
 Declined: Expo MCP
+
+## Context files
+
+- [src/features/auth/AGENTS.md](src/features/auth/AGENTS.md) (auth client: session storage, refresh, route guard state)
+- [src/server/AGENTS.md](src/server/AGENTS.md) (server only code: API services, market worker, env, rate limits)

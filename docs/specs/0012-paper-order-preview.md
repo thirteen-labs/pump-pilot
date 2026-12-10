@@ -179,5 +179,5 @@ Token context is public. Quote, capacity, and order operations require a valid a
 - `docs/specs/0002-mobile-ui-foundation.md` (route shell, existing theme, and reusable Obsidian components)
 - `docs/specs/0006-portfolio-accounting.md` (paper and live separation, exact amounts, fills, and marks)
 - `docs/specs/0007-token-scanner.md` (validated token fields and read only Discover boundary)
-- `docs/specs/0010-authentication-screens.md` (protected action sign in and destination restoration)
+- `docs/specs/0010-authentication-screens/index.md` (protected action sign in and destination restoration)
 - `docs/scope/trading.md` (Paper Trading, Portfolio, and Risk ownership)
