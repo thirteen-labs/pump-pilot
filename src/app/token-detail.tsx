@@ -234,6 +234,16 @@ function PriceSurface({
             estimate — not a guaranteed exit price.
           </ObsidianText>
         </>
+      ) : price && price.status === 'completed' ? (
+        <>
+          <ObsidianText accessibilityLiveRegion="polite" variant="heading">
+            Graduated
+          </ObsidianText>
+          <ObsidianText variant="muted">
+            This token has completed its bonding curve and migrated off it (checked{' '}
+            {formatDate(price.observedAt)}), so a bonding-curve spot price no longer applies.
+          </ObsidianText>
+        </>
       ) : (
         <ObsidianText variant="supporting">
           No spot price is available for this token yet.

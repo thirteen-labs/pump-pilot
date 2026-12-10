@@ -14,7 +14,7 @@ Features #9, #10, #14/#15/#33 and #20 all needed a token price source; until now
 ## Requirements
 
 - **AC-1**: The worker stores `bonding_curve` for every newly ingested token (migration 0002, nullable). Rows ingested before capture stay null and report pricing as unavailable — never a guessed address.
-- **AC-2**: `GET /api/tokens/:mint/price` returns `status: 'fresh'` with SOL-per-token (truncated 12-decimal string), mint decimals, both virtual reserves, and `observedAt` only when the account is owned by the Pump program, decimals are readable, and reserves are positive. No-curve/unreadable cases return HTTP 200 `status: 'unavailable'` with null values; an RPC outage returns 503 so clients can distinguish "no price" from "check failed".
+- **AC-2**: `GET /api/tokens/:mint/price` returns `status: 'fresh'` with SOL-per-token (truncated 12-decimal string), mint decimals, both virtual reserves, and `observedAt` only when the account is owned by the Pump program, decimals are readable, reserves are positive, and the curve has not completed. A completed curve returns `status: 'completed'` (spot null; decimals and zeroed reserves reported as observed). No-curve/unreadable cases return HTTP 200 `status: 'unavailable'` with null values; an RPC outage returns 503 so clients can distinguish "no price" from "check failed".
 - **AC-3**: The price route is rate limited per caller (burst 10, refill 30/min), like the status endpoint, because each check costs two RPC calls.
 - **AC-4**: `GET /api/tokens?creator=<address>` returns that creator's newest discovered tokens plus an exact `totalCount`; token detail renders creator history (signal + tappable list) from it. History covers the discovered set only and says so.
 - **AC-5**: Paper Preview quotes at the observed spot ratio (60s quote TTL) and, on confirm, executes locally through the FIFO paper ledger at that estimate with zero swap fee. The UI states the spot-estimate/zero-fee model explicitly; nothing is signed or submitted on-chain.
@@ -27,6 +27,6 @@ Spot price is the virtual-reserve ratio — the bonding curve's own marginal pri
 ## Follow-up
 
 - [x] Backfill bonding curves for pre-0002 rows. The PDA derivation (`["bonding-curve", mint]`, bump search with Ed25519 off-curve check, `src/server/market/pump-pda.ts`) was first verified to reproduce STARSHIP's CreateEvent curve, then `npm run db:backfill-bonding-curves` derived, RPC-verified (Pump owner + readable reserves), and wrote curves for legacy rows. Dry-run supported; safe to re-run.
-- [ ] Detect curve completion/graduation so migrated tokens stop reporting a bonding-curve spot price.
+- [x] Detect curve completion/graduation so migrated tokens stop reporting a bonding-curve spot price. The `complete` bool lives at account offset 48 (verified 2026-12-10: all 52 sampled zero-real-reserve curves had it set with reserves zeroed; active curves have it clear). The price endpoint now returns `status: 'completed'` (spot null, decimals/reserves reported as observed), token detail shows a "Graduated" state, and Paper Preview blocks with a graduation-specific reason. Estimators already reject non-`fresh` payloads.
 - [ ] Model real Pump.fun swap fees and price impact (feature #20) before paper fills claim realism.
 - [ ] Consider storing periodic reserve snapshots if price history is ever needed; the endpoint is live-only today.

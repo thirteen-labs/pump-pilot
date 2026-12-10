@@ -77,3 +77,7 @@ Follow-up build shipped the same day (spec [0016](./docs/specs/0016-bonding-curv
 ## Session note — Commit and bonding-curve backfill (2026-12-10)
 
 All work through the pricing session was committed (`ef81196`). A follow-up slice then closed the legacy-row pricing gap: the Pump bonding curve was verified to be the PDA `["bonding-curve", mint]` (reproduces a known CreateEvent curve exactly), implemented in `src/server/market/pump-pda.ts`, and `npm run db:backfill-bonding-curves` backfilled pre-migration rows only after RPC-verifying Pump ownership and readable reserves. Both legacy local tokens now return fresh spot prices. Checks: 113 Vitest tests (17 files), typecheck/lint clean. Details in [work/progress-2026-12-10.md](./work/progress-2026-12-10.md) (Follow-up 3).
+
+## Session note — Curve-completion detection (2026-12-10)
+
+Graduated tokens no longer fall through to a generic unavailable price: the bonding-curve `complete` flag (offset 48, verified against 52 sampled completed curves whose reserves are zeroed at graduation) drives a distinct `completed` price status, a "Graduated" state on token detail, and a graduation-specific block in Paper Preview. Verified live against a real completed curve (local row temporarily swapped and restored). Checks: 114/114 tests, typecheck/lint clean, server export (6 routes). See Follow-up 4 in [work/progress-2026-12-10.md](./work/progress-2026-12-10.md).

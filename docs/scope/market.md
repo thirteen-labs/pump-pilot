@@ -33,7 +33,7 @@ Explain token metrics, wallet and creator context, hard rejection reasons, chart
 
 - [x] Design token detail and scoring (spec): `/architect token detail and scoring` — spec [0015](../specs/0015-token-discovery-signals.md) ships explainable discovery signals over stored fields first; a weighted score waits until the worker captures liquidity/holder/authority data.
 - [x] Build the discovery-signals breakdown on token detail (present/caution/missing/unknown per stored field; untracked data labeled unknown; no aggregate verdict).
-- [x] Capture each token's bonding-curve account at ingestion and read live spot price from its reserves (spec [0016](../specs/0016-bonding-curve-pricing.md)); token detail shows the spot estimate. Pre-capture rows were backfilled via the verified PDA derivation (`npm run db:backfill-bonding-curves`).
+- [x] Capture each token's bonding-curve account at ingestion and read live spot price from its reserves (spec [0016](../specs/0016-bonding-curve-pricing.md)); token detail shows the spot estimate and an explicit "Graduated" state once the curve completes. Pre-capture rows were backfilled via the verified PDA derivation (`npm run db:backfill-bonding-curves`).
 - [x] Creator history over the discovered set: `?creator=` query with exact count, signal, and tappable token list on token detail (spec 0016).
 - [ ] Capture holder counts and authority state in the worker, then add the weighted score and hard rejection rules.
 

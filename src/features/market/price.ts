@@ -5,12 +5,14 @@ import { requestJson } from '../../services/data-api';
 /**
  * Spot price for a discovered token, read live from its Pump.fun
  * bonding-curve reserves by the server. `status: 'unavailable'` means
- * no usable price exists (no bonding curve recorded, a completed curve,
- * or unreadable reserves) — values are null then, never zero-filled.
+ * no usable price exists (no bonding curve recorded or unreadable
+ * reserves) — values are null then, never zero-filled.
+ * `status: 'completed'` means the curve has graduated off the bonding
+ * curve: reserves are zeroed and no spot price applies.
  */
 export const TokenPriceSchema = z.object({
   mint: z.string().min(32).max(44),
-  status: z.enum(['fresh', 'unavailable']),
+  status: z.enum(['fresh', 'unavailable', 'completed']),
   /** SOL per whole token as a decimal string, when fresh. */
   spotSolPerToken: z.string().nullable(),
   tokenDecimals: z.number().int().min(0).max(18).nullable(),

@@ -11,21 +11,50 @@ import {
 import {
   decodeBondingCurveReserves,
   spotSolPerToken,
+  type BondingCurveReserves,
 } from '../../src/server/market/pricing';
 
-function bondingCurveBase64(virtualTokenAtomic: bigint, virtualSolLamports: bigint): string {
+function bondingCurveBase64(
+  virtualTokenAtomic: bigint,
+  virtualSolLamports: bigint,
+  complete = false,
+): string {
   const data = Buffer.alloc(206);
   data.writeBigUInt64LE(virtualTokenAtomic, 8);
   data.writeBigUInt64LE(virtualSolLamports, 16);
+  data.writeBigUInt64LE(793100000000000n, 24);
+  data.writeBigUInt64LE(6n, 32);
+  data.writeBigUInt64LE(1000000000000000n, 40);
+  data[48] = complete ? 1 : 0;
   return data.toString('base64');
 }
 
+function reserves(overrides: Partial<BondingCurveReserves> = {}): BondingCurveReserves {
+  return {
+    virtualTokenAtomic: 1000n,
+    virtualSolLamports: 1_000_000_000n,
+    realTokenAtomic: 793100000000000n,
+    realSolLamports: 6n,
+    totalSupplyAtomic: 1000000000000000n,
+    complete: false,
+    ...overrides,
+  };
+}
+
 describe('decodeBondingCurveReserves', () => {
-  it('reads virtual token reserves at offset 8 and virtual SOL at offset 16', () => {
+  it('reads every reserve field at its verified offset', () => {
     expect(decodeBondingCurveReserves(bondingCurveBase64(1073000000000000n, 30000000006n))).toEqual({
       virtualTokenAtomic: 1073000000000000n,
       virtualSolLamports: 30000000006n,
+      realTokenAtomic: 793100000000000n,
+      realSolLamports: 6n,
+      totalSupplyAtomic: 1000000000000000n,
+      complete: false,
     });
+  });
+
+  it('reads the completion flag at offset 48', () => {
+    expect(decodeBondingCurveReserves(bondingCurveBase64(0n, 0n, true)).complete).toBe(true);
   });
 
   it('rejects account data shorter than the reserve fields', () => {
@@ -38,17 +67,12 @@ describe('decodeBondingCurveReserves', () => {
 describe('spotSolPerToken', () => {
   it('computes SOL per whole token from the virtual-reserve ratio', () => {
     // 1 SOL against 1000 whole tokens (0 decimals) = 0.001 SOL each.
-    expect(
-      spotSolPerToken(
-        { virtualTokenAtomic: 1000n, virtualSolLamports: 1_000_000_000n },
-        0,
-      ),
-    ).toBe('0.001');
+    expect(spotSolPerToken(reserves(), 0)).toBe('0.001');
   });
 
   it('matches the launch reserves observed on-chain for a 6-decimal token', () => {
     const spot = spotSolPerToken(
-      { virtualTokenAtomic: 1073000000000000n, virtualSolLamports: 30000000006n },
+      reserves({ virtualTokenAtomic: 1073000000000000n, virtualSolLamports: 30000000006n }),
       6,
     );
     expect(spot).not.toBeNull();
@@ -61,20 +85,19 @@ describe('spotSolPerToken', () => {
   });
 
   it('scales by token decimals', () => {
-    const reserves = { virtualTokenAtomic: 2_000_000_000_000n, virtualSolLamports: 2_000_000_000n };
+    const curve = reserves({
+      virtualTokenAtomic: 2_000_000_000_000n,
+      virtualSolLamports: 2_000_000_000n,
+    });
     // 2 SOL / 2,000,000 whole tokens at 6 decimals.
-    expect(spotSolPerToken(reserves, 6)).toBe('0.000001');
+    expect(spotSolPerToken(curve, 6)).toBe('0.000001');
     // The same atomic amount at 0 decimals is 2 trillion whole tokens.
-    expect(spotSolPerToken(reserves, 0)).toBe('0.000000000001');
+    expect(spotSolPerToken(curve, 0)).toBe('0.000000000001');
   });
 
   it('returns null when either reserve is zero', () => {
-    expect(
-      spotSolPerToken({ virtualTokenAtomic: 0n, virtualSolLamports: 5n }, 6),
-    ).toBeNull();
-    expect(
-      spotSolPerToken({ virtualTokenAtomic: 5n, virtualSolLamports: 0n }, 6),
-    ).toBeNull();
+    expect(spotSolPerToken(reserves({ virtualTokenAtomic: 0n, virtualSolLamports: 5n }), 6)).toBeNull();
+    expect(spotSolPerToken(reserves({ virtualTokenAtomic: 5n, virtualSolLamports: 0n }), 6)).toBeNull();
   });
 });
 
@@ -114,6 +137,9 @@ describe('paper quote estimators', () => {
     });
     expect(estimateTokenAtomicForSol(unavailable, 1_000_000_000n)).toBeNull();
     expect(estimateSolForTokenAtomic(unavailable, 1n)).toBeNull();
+    const completed = freshPrice({ status: 'completed', spotSolPerToken: null });
+    expect(estimateTokenAtomicForSol(completed, 1_000_000_000n)).toBeNull();
+    expect(estimateSolForTokenAtomic(completed, 1n)).toBeNull();
     expect(estimateTokenAtomicForSol(freshPrice({ virtualSolLamports: '0' }), 1n)).toBeNull();
     expect(estimateSolForTokenAtomic(freshPrice({ virtualTokenAtomic: '0' }), 1n)).toBeNull();
   });

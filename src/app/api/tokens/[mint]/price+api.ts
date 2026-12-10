@@ -105,6 +105,25 @@ export async function GET(
         TokenPriceSchema.parse(unavailable(token.bondingCurve)),
       );
     }
+    // A graduated curve has migrated off the bonding curve and its
+    // reserves are zeroed: report completion explicitly instead of a
+    // generic unavailable, so clients can explain why no spot price
+    // (or paper quote) applies.
+    if (reserves.complete) {
+      return Response.json(
+        TokenPriceSchema.parse({
+          mint,
+          status: 'completed',
+          spotSolPerToken: null,
+          tokenDecimals,
+          virtualSolLamports: reserves.virtualSolLamports.toString(),
+          virtualTokenAtomic: reserves.virtualTokenAtomic.toString(),
+          bondingCurve: token.bondingCurve,
+          observedAt: new Date().toISOString(),
+        } satisfies TokenPrice),
+      );
+    }
+
     const spot = spotSolPerToken(reserves, tokenDecimals);
     if (spot === null) {
       return Response.json(

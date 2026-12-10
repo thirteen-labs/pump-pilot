@@ -150,9 +150,11 @@ export default function PaperPreviewScreen() {
     }
     if (!price || price.status !== 'fresh' || !price.spotSolPerToken || price.tokenDecimals === null) {
       setError(
-        priceQuery.error
-          ? `The spot price could not be loaded. ${priceQuery.error.message}`
-          : 'No spot price is available for this token yet, so no quote can be generated.',
+        price?.status === 'completed'
+          ? 'This token has graduated from its bonding curve, so no bonding-curve paper quote exists. No order was placed.'
+          : priceQuery.error
+            ? `The spot price could not be loaded. ${priceQuery.error.message}`
+            : 'No spot price is available for this token yet, so no quote can be generated.',
       );
       return;
     }
