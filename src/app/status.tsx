@@ -14,6 +14,9 @@ import {
   type ComponentHealth,
 } from '@/features/status/contracts';
 import { useAuth } from '@/features/auth/auth-provider';
+import { paperApiErrorMessage, shortMintLabel } from '@/features/portfolio/server-client';
+import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
+import { formatSolAmount } from '@/features/portfolio/wallet';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 import { ApiError } from '@/services/data-api';
@@ -24,6 +27,8 @@ export default function StatusScreen() {
   const { palette } = useAppearance();
   const { status: authStatus } = useAuth();
   const signedIn = authStatus === 'signed-in';
+  // Signed-in activity reads the server paper order history (spec 0018).
+  const serverPaper = useServerPaperAccount({ fetchOrders: true });
   const styles = usePaletteStyles(createStyles);
   const network = useNetworkState();
   const query = useQuery({
@@ -110,17 +115,69 @@ export default function StatusScreen() {
           Activity
         </ObsidianText>
         {signedIn ? (
-          <EmptyStateCard
-            description="Your signals, executions, and risk events will appear here once your account has trading activity. Server paper trading is not connected yet."
-            icon={
-              <RefreshCircle
-                color={palette.colors.textMuted}
-                height={palette.spacing.icon}
-                width={palette.spacing.icon}
-              />
-            }
-            title="No activity yet"
-          />
+          serverPaper.orders && serverPaper.orders.length > 0 ? (
+            <ObsidianSurface>
+              <View style={styles.componentList}>
+                {serverPaper.orders.slice(0, 5).map((order) => (
+                  <View key={order.id} style={styles.componentRow}>
+                    <View style={styles.componentText}>
+                      <ObsidianText variant="label">
+                        {order.side === 'buy' ? 'Paper buy' : 'Paper sell'} ·{' '}
+                        {shortMintLabel(order.mint)}
+                      </ObsidianText>
+                      <ObsidianText variant="muted">{formatTime(order.occurredAt)}</ObsidianText>
+                    </View>
+                    <ObsidianText variant="label">
+                      {order.side === 'buy' ? '-' : '+'}
+                      {formatSolAmount(order.grossSolLamports)}
+                    </ObsidianText>
+                  </View>
+                ))}
+              </View>
+            </ObsidianSurface>
+          ) : serverPaper.ordersError && serverPaper.orders === null ? (
+            <ObsidianSurface>
+              <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+                Your server paper orders could not be loaded.{' '}
+                {paperApiErrorMessage(serverPaper.ordersError)}
+              </ObsidianText>
+              <Pressable
+                accessibilityLabel="Retry loading activity"
+                accessibilityRole="button"
+                onPress={() => void serverPaper.refreshOrders()}
+                style={({ pressed }) => [
+                  styles.refreshRow,
+                  pressed && styles.pressed,
+                  serverPaper.ordersLoading && styles.disabled,
+                ]}
+              >
+                <Refresh
+                  color={palette.colors.accent}
+                  height={palette.spacing.icon}
+                  width={palette.spacing.icon}
+                />
+                <ObsidianText variant="label">Retry</ObsidianText>
+              </Pressable>
+            </ObsidianSurface>
+          ) : serverPaper.orders === null ? (
+            <EmptyStateCard
+              description="Loading your server paper orders."
+              icon={<ActivityIndicator color={palette.colors.accent} />}
+              title="Loading activity"
+            />
+          ) : (
+            <EmptyStateCard
+              description="Your signals, executions, and risk events will appear here once your account has trading activity."
+              icon={
+                <RefreshCircle
+                  color={palette.colors.textMuted}
+                  height={palette.spacing.icon}
+                  width={palette.spacing.icon}
+                />
+              }
+              title="No activity yet"
+            />
+          )
         ) : (
           <EmptyStateCard
             description="Sign in to see your signals, executions, and risk events here. Activity appears once your account has trading events."

@@ -24,6 +24,8 @@ import {
   type PaperFillSide,
 } from '@/features/portfolio/paper-ledger';
 import { usePaperAccount } from '@/features/portfolio/use-paper-account';
+import { createPaperIdempotencyKey, paperApiErrorMessage } from '@/features/portfolio/server-client';
+import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
 import { formatSolAmount, parseSolToLamports } from '@/features/portfolio/wallet';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
@@ -32,6 +34,12 @@ import { ApiError } from '@/services/data-api';
 const QUOTE_TTL_MS = 60_000;
 
 type PaperQuote = {
+  /**
+   * One key per quote: a retry of the same confirm reuses it, so the
+   * server returns the original fill instead of double-filling (spec
+   * 0018 AC3). Editing side or amount discards the quote and its key.
+   */
+  idempotencyKey: string;
   side: PaperFillSide;
   /** Buy: SOL spent. Sell: token atomic amount. */
   inputAtomic: bigint;
@@ -62,6 +70,10 @@ export default function PaperPreviewScreen() {
   });
 
   const paperAccount = usePaperAccount();
+  // Signed-in use executes on the server paper account (spec 0018);
+  // signed-out use keeps the on-device path exactly as before.
+  const serverPaper = useServerPaperAccount();
+  const serverMode = serverPaper.signedIn;
   const [side, setSide] = useState<PaperFillSide | null>(null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -123,11 +135,19 @@ export default function PaperPreviewScreen() {
   const token = tokenQuery.data;
   const price = priceQuery.data;
 
-  const position = paperAccount.positions.find((p) => p.mint === token.mint);
+  const position = serverMode
+    ? serverPaper.account?.positions.find((p) => p.mint === token.mint)
+    : paperAccount.positions.find((p) => p.mint === token.mint);
   const heldAtomic = position ? BigInt(position.quantityAtomic) : 0n;
-  const heldText = position
-    ? `${formatAtomicAmount(position.quantityAtomic, position.tokenDecimals)} ${token.symbol}`
-    : 'None recorded';
+  const heldText =
+    serverMode && !serverPaper.account
+      ? 'Loading…'
+      : position
+        ? `${formatAtomicAmount(position.quantityAtomic, position.tokenDecimals)} ${token.symbol}`
+        : 'None recorded';
+  const serverAccountUnavailableText = serverPaper.accountError
+    ? 'Your server paper account could not be loaded. Refresh or try again before ordering.'
+    : 'Your server paper account is still loading. Try again in a moment.';
 
   const selectSide = (next: PaperFillSide) => {
     setSide(next);
@@ -165,7 +185,15 @@ export default function PaperPreviewScreen() {
         setError(parsed.error);
         return;
       }
-      const balance = BigInt(paperAccount.wallet.balanceLamports);
+      const balance = serverMode
+        ? serverPaper.account
+          ? BigInt(serverPaper.account.cashLamports)
+          : null
+        : BigInt(paperAccount.wallet.balanceLamports);
+      if (balance === null) {
+        setError(serverAccountUnavailableText);
+        return;
+      }
       if (parsed.lamports > balance) {
         setError(`Insufficient paper balance. Available ${formatSolAmount(balance)}.`);
         return;
@@ -176,6 +204,7 @@ export default function PaperPreviewScreen() {
         return;
       }
       setQuote({
+        idempotencyKey: createPaperIdempotencyKey('order'),
         side,
         inputAtomic: parsed.lamports,
         estimatedAtomic: estimated,
@@ -187,6 +216,10 @@ export default function PaperPreviewScreen() {
       const parsed = parseTokenAmount(amount, price.tokenDecimals);
       if (!parsed.ok) {
         setError(parsed.error);
+        return;
+      }
+      if (serverMode && !serverPaper.account) {
+        setError(serverAccountUnavailableText);
         return;
       }
       if (parsed.atomic > heldAtomic) {
@@ -201,6 +234,7 @@ export default function PaperPreviewScreen() {
         return;
       }
       setQuote({
+        idempotencyKey: createPaperIdempotencyKey('order'),
         side,
         inputAtomic: parsed.atomic,
         estimatedAtomic: estimated,
@@ -225,6 +259,34 @@ export default function PaperPreviewScreen() {
     setIsSubmitting(true);
     setError(null);
     try {
+      if (serverMode) {
+        // The server re-reads the spot price and reports the actual
+        // fill, so the result copy uses the response values, not the
+        // quote estimate. On failure the quote (and its idempotency
+        // key) is kept: retrying is safe, editing discards both.
+        try {
+          const order = await serverPaper.placeOrder({
+            idempotencyKey: quote.idempotencyKey,
+            mint: token.mint,
+            side: quote.side,
+            ...(quote.side === 'buy'
+              ? { solLamports: quote.inputAtomic.toString() }
+              : { tokenAtomic: quote.inputAtomic.toString() }),
+          });
+          const alreadyRecorded = order.duplicate ? ' (already recorded on the server)' : '';
+          setResult(
+            order.side === 'buy'
+              ? `Paper buy confirmed${alreadyRecorded}: ${formatAtomicAmount(order.tokenQuantityAtomic, order.tokenDecimals)} ${token.symbol} for ${formatSolAmount(order.grossSolLamports)}. Executed at the live spot price with a zero swap fee.`
+              : `Paper sell confirmed${alreadyRecorded}: ${formatAtomicAmount(order.tokenQuantityAtomic, order.tokenDecimals)} ${token.symbol} for ${formatSolAmount(order.grossSolLamports)}. Executed at the live spot price with a zero swap fee.`,
+          );
+          setQuote(null);
+          setAmount('');
+          setSide(null);
+        } catch (orderError) {
+          setError(paperApiErrorMessage(orderError));
+        }
+        return;
+      }
       const fillError = await paperAccount.executeConfirmedFill({
         mint: token.mint,
         symbol: token.symbol,
@@ -270,8 +332,9 @@ export default function PaperPreviewScreen() {
         </ObsidianText>
         <ObsidianText variant="label">${token.symbol}</ObsidianText>
         <ObsidianText variant="bodySecondary">
-          Paper trading on this device only. This screen never connects a wallet, signs, or
-          submits a blockchain transaction.
+          {serverMode
+            ? 'Paper trading on your server paper account. This screen never connects a wallet, signs, or submits a blockchain transaction.'
+            : 'Paper trading on this device only. This screen never connects a wallet, signs, or submits a blockchain transaction.'}
         </ObsidianText>
       </ObsidianSurface>
 
@@ -280,15 +343,23 @@ export default function PaperPreviewScreen() {
           Paper capacity
         </ObsidianText>
         <ObsidianText variant="supporting">
-          {paperAccount.ready
-            ? `Available ${formatSolAmount(paperAccount.wallet.balanceLamports)}.`
-            : 'Loading your paper wallet…'}
+          {serverMode
+            ? serverPaper.account
+              ? `Available ${formatSolAmount(serverPaper.account.cashLamports)} on your server paper account.`
+              : serverPaper.accountError
+                ? 'Your server paper account could not be loaded.'
+                : 'Loading your server paper account…'
+            : paperAccount.ready
+              ? `Available ${formatSolAmount(paperAccount.wallet.balanceLamports)}.`
+              : 'Loading your paper wallet…'}
         </ObsidianText>
         <ObsidianText variant="supporting">
           Paper position in ${token.symbol}: {heldText}.
         </ObsidianText>
         <ObsidianText variant="muted">
-          Sign-in is not connected yet; this on-device paper account needs no account.
+          {serverMode
+            ? 'Signed in: confirmed orders are recorded on the server and priced at the live spot read. No real SOL moves.'
+            : 'Signed out: this on-device paper account needs no account. Sign in to use the server paper account.'}
         </ObsidianText>
       </ObsidianSurface>
 
@@ -381,9 +452,11 @@ export default function PaperPreviewScreen() {
               : `Sell ${formatAtomicAmount(quote.inputAtomic, quote.tokenDecimals)} ${token.symbol} for ${formatSolAmount(quote.estimatedAtomic)} (estimated).`}
           </ObsidianText>
           <ObsidianText variant="muted">
-            Spot {quote.spotSolPerToken} SOL per token at {formatQuoteTime(quote.observedAt)}.
-            Paper model: executes at this spot estimate with no swap fee configured. Editing
-            the amount or side discards this quote.
+            Spot {quote.spotSolPerToken} SOL per token at {formatQuoteTime(quote.observedAt)}.{' '}
+            {serverMode
+              ? 'Server model: the server re-reads the spot price when you confirm and executes at that price with a zero swap fee.'
+              : 'Paper model: executes at this spot estimate with no swap fee configured.'}{' '}
+            Editing the amount or side discards this quote.
           </ObsidianText>
           <Pressable
             accessibilityLabel="Confirm paper order"

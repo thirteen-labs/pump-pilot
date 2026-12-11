@@ -50,7 +50,7 @@ Paper balances become durable and multi device, and #22 dashboard plus #32 activ
 ## Follow-up
 
 - [x] Build steps 1 to 3 above (2026-12-11): migration `0005_paper_trading.sql`, pure ledger derivation proven equal to the device FIFO engine in `tests/paper/server-ledger.test.ts`, transactional order/cash service, and the `/api/paper/*` routes. Verified by the logic suite plus a 14-check live HTTP smoke (`work/smoke-paper.ts`: deposit/buy/sell, idempotent retries, 409 conflicts, 422 capacity rejections, cursor validation).
-- [ ] Rewire `paper-preview.tsx` and the portfolio tab for signed in users to the server endpoints (features #15/#33 completion); signed out use keeps the on-device path.
+- [x] Rewire `paper-preview.tsx` and the portfolio tab for signed in users to the server endpoints (features #15/#33 completion); signed out use keeps the on-device path. Built 2026-12-11: typed client + hook (`src/features/portfolio/server-client.ts`, `use-server-paper.ts`) with per-quote/per-intent idempotency keys; signed-in confirm posts to `POST /api/paper/orders` and shows the server fill, portfolio reads account/orders and moves cash via `POST /api/paper/cash`, and the Status Activity feed reads server order history. Verified live in the web build (UI sign-in → deposit 1 SOL → 0.05 SOL spot-priced buy → server positions/activity), 204 logic tests green. Remaining: formal GA `/check verify` on a native/dev build.
 - [ ] Real swap fees, slippage, and price impact from feature #20 replace the zero fee model.
 - [ ] Partial fills: the contract allows many fills per order; version one writes exactly one fill per order.
 - [ ] Live portfolio and wallet sync stay closed until features #16 and #21 are designed.

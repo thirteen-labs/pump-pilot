@@ -1,6 +1,6 @@
 import { Clock, Coins, Lock } from 'iconoir-react-native';
-import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { EmptyStateCard, ObsidianSurface } from '@/components/obsidian-card';
 import { ObsidianScreen } from '@/components/obsidian-screen';
@@ -14,8 +14,16 @@ import {
   PORTFOLIO_MODES,
   type PortfolioMode,
 } from '@/features/portfolio/mode';
+import type { PaperAccount, PaperOrderResult } from '@/features/portfolio/contracts';
 import { formatAtomicAmount, type PaperPosition } from '@/features/portfolio/paper-ledger';
+import {
+  PaperCashKeyStore,
+  paperApiErrorMessage,
+  shortMintLabel,
+} from '@/features/portfolio/server-client';
 import { usePaperAccount } from '@/features/portfolio/use-paper-account';
+import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
+import type { ApiError } from '@/services/data-api';
 import {
   formatLamportsToSol,
   formatSolAmount,
@@ -36,20 +44,57 @@ export default function PortfolioScreen() {
   const copy = PORTFOLIO_MODE_COPY[mode];
   const paperCopy = PORTFOLIO_MODE_COPY.paper;
   const paperWallet = usePaperAccount();
+  // Signed-in paper mode runs on the server paper account (spec 0018);
+  // signed-out use keeps the on-device wallet below unchanged.
+  const serverPaper = useServerPaperAccount({ fetchOrders: true });
+  const moveServerCash = serverPaper.moveCash;
+  const cashKeyStoreRef = useRef(new PaperCashKeyStore());
+  const [serverCashSaving, setServerCashSaving] = useState(false);
+
+  const handleServerTransact = useCallback(
+    async (direction: WalletDirection, amountSol: string): Promise<string | null> => {
+      const parsed = parseSolToLamports(amountSol);
+      if (!parsed.ok) return parsed.error;
+      const amountLamports = parsed.lamports.toString();
+      // One key per exact (direction, amount) intent: retrying after an
+      // ambiguous network failure returns the original server result
+      // instead of moving cash twice (spec 0018 AC3/AC4).
+      const idempotencyKey = cashKeyStoreRef.current.keyFor(direction, amountLamports);
+      setServerCashSaving(true);
+      try {
+        await moveServerCash({ idempotencyKey, direction, amountLamports });
+        cashKeyStoreRef.current.clear();
+        return null;
+      } catch (error) {
+        return paperApiErrorMessage(error);
+      } finally {
+        setServerCashSaving(false);
+      }
+    },
+    [moveServerCash],
+  );
 
   return (
     <ObsidianScreen>
       <ObsidianSurface emphasized>
         <View style={styles.statusRow}>
           <ObsidianStatusLabel label={copy.statusLabel} />
-          <ObsidianStatusLabel label={copy.connectionLabel} tone="secondary" />
+          <ObsidianStatusLabel
+            label={
+              mode === 'paper' && serverPaper.signedIn
+                ? 'Server paper account'
+                : copy.connectionLabel
+            }
+            tone="secondary"
+          />
         </View>
         <ObsidianText accessibilityRole="header" variant="heading">
           Portfolio
         </ObsidianText>
         <ObsidianText selectable variant="bodySecondary">
-          Paper funds stay on this device and never move real SOL. Live balances appear only
-          after authentication is connected.
+          {serverPaper.signedIn
+            ? 'Paper funds are recorded on your server paper account and never move real SOL. Live mode stays locked.'
+            : 'Paper funds stay on this device and never move real SOL. Sign in to use the server paper account; live mode stays locked.'}
         </ObsidianText>
       </ObsidianSurface>
 
@@ -71,7 +116,7 @@ export default function PortfolioScreen() {
         </ObsidianSurface>
       </View>
 
-      {mode === 'paper' ? (
+      {mode === 'paper' && !serverPaper.signedIn ? (
         <>
           <View style={styles.section}>
             <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
@@ -128,6 +173,17 @@ export default function PortfolioScreen() {
             )}
           </View>
         </>
+      ) : mode === 'paper' ? (
+        <ServerPaperSections
+          account={serverPaper.account}
+          accountError={serverPaper.accountError}
+          isCashSaving={serverCashSaving}
+          onRefreshAccount={() => void serverPaper.refreshAccount()}
+          onRefreshOrders={() => void serverPaper.refreshOrders()}
+          onTransact={handleServerTransact}
+          orders={serverPaper.orders}
+          ordersError={serverPaper.ordersError}
+        />
       ) : (
         <View style={styles.section}>
           <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
@@ -150,12 +206,193 @@ export default function PortfolioScreen() {
   );
 }
 
+type ServerPaperSectionsProps = {
+  account: PaperAccount | null;
+  accountError: ApiError | null;
+  isCashSaving: boolean;
+  onRefreshAccount: () => void;
+  onRefreshOrders: () => void;
+  onTransact: (direction: WalletDirection, amountSol: string) => Promise<string | null>;
+  orders: PaperOrderResult[] | null;
+  ordersError: ApiError | null;
+};
+
+/**
+ * Signed-in paper sections (spec 0018): server cash via the shared
+ * wallet card, server positions, and server order history as activity.
+ * Loading, error, and empty states stay explicit — nothing is derived
+ * client-side from the on-device ledger.
+ */
+function ServerPaperSections({
+  account,
+  accountError,
+  isCashSaving,
+  onRefreshAccount,
+  onRefreshOrders,
+  onTransact,
+  orders,
+  ordersError,
+}: ServerPaperSectionsProps) {
+  const { palette } = useAppearance();
+  const styles = usePaletteStyles(createStyles);
+  const paperCopy = PORTFOLIO_MODE_COPY.paper;
+
+  return (
+    <>
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Server paper wallet
+        </ObsidianText>
+        {account === null && accountError ? (
+          <ObsidianSurface>
+            <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+              Your server paper account could not be loaded. {paperApiErrorMessage(accountError)}
+            </ObsidianText>
+            <Pressable
+              accessibilityLabel="Retry loading server paper account"
+              accessibilityRole="button"
+              onPress={onRefreshAccount}
+              style={({ pressed }) => [
+                styles.ghostButton,
+                styles.retryButton,
+                pressed && styles.walletActionPressed,
+              ]}
+            >
+              <ObsidianText variant="label">Retry</ObsidianText>
+            </Pressable>
+          </ObsidianSurface>
+        ) : (
+          <PaperWalletCard
+            balanceCaption="Paper SOL on your server account. No real SOL moves."
+            isSaving={isCashSaving}
+            onTransact={onTransact}
+            readError={
+              account && accountError
+                ? 'Showing the last loaded balance. The latest refresh failed.'
+                : null
+            }
+            ready={account !== null}
+            wallet={{
+              balanceLamports: account?.cashLamports ?? '0',
+              transactions: [],
+            }}
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Positions
+        </ObsidianText>
+        {account && account.positions.some((p) => p.quantityAtomic !== '0') ? (
+          <PaperPositionsList positions={account.positions} />
+        ) : account === null && !accountError ? (
+          <EmptyStateCard
+            description="Loading your server paper positions."
+            icon={<ActivityIndicator color={palette.colors.accent} />}
+            title="Loading positions"
+          />
+        ) : (
+          <EmptyStateCard
+            description="Your server paper fills will appear here once you confirm a buy or sell. Quantities, cost basis, and profit come from the server ledger."
+            icon={
+              <Coins
+                color={palette.colors.accent}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title={paperCopy.positionsTitle}
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Activity
+        </ObsidianText>
+        {orders && orders.length > 0 ? (
+          <PaperOrdersList orders={orders} />
+        ) : ordersError && orders === null ? (
+          <ObsidianSurface>
+            <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+              Your server paper orders could not be loaded. {paperApiErrorMessage(ordersError)}
+            </ObsidianText>
+            <Pressable
+              accessibilityLabel="Retry loading server paper orders"
+              accessibilityRole="button"
+              onPress={onRefreshOrders}
+              style={({ pressed }) => [
+                styles.ghostButton,
+                styles.retryButton,
+                pressed && styles.walletActionPressed,
+              ]}
+            >
+              <ObsidianText variant="label">Retry</ObsidianText>
+            </Pressable>
+          </ObsidianSurface>
+        ) : orders === null ? (
+          <EmptyStateCard
+            description="Loading your server paper orders."
+            icon={<ActivityIndicator color={palette.colors.accent} />}
+            title="Loading activity"
+          />
+        ) : (
+          <EmptyStateCard
+            description="Signed-in paper orders will appear here after you confirm a buy or sell."
+            icon={
+              <Clock
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title={paperCopy.activityTitle}
+          />
+        )}
+      </View>
+    </>
+  );
+}
+
+function PaperOrdersList({ orders }: { orders: PaperOrderResult[] }) {
+  const styles = usePaletteStyles(createStyles);
+
+  return (
+    <ObsidianSurface>
+      <View style={styles.activityList}>
+        {orders.map((order) => (
+          <View key={order.id} style={styles.activityRow}>
+            <View style={styles.activityDetails}>
+              <ObsidianText variant="label">
+                {order.side === 'buy' ? 'Paper buy' : 'Paper sell'} · {shortMintLabel(order.mint)}
+              </ObsidianText>
+              <ObsidianText variant="muted">
+                {formatAtomicAmount(order.tokenQuantityAtomic, order.tokenDecimals)} tokens ·{' '}
+                {formatTimestamp(order.occurredAt)}
+              </ObsidianText>
+            </View>
+            <View style={styles.activityValues}>
+              <ObsidianText variant="label">
+                {order.side === 'buy' ? '-' : '+'}
+                {formatSolAmount(order.grossSolLamports)}
+              </ObsidianText>
+            </View>
+          </View>
+        ))}
+      </View>
+    </ObsidianSurface>
+  );
+}
+
 type PaperWalletCardProps = {
   wallet: PaperWallet;
   ready: boolean;
   isSaving: boolean;
   readError: string | null;
   onTransact: (direction: WalletDirection, amountSol: string) => Promise<string | null>;
+  /** Where the balance lives; the device card keeps its on-device copy. */
+  balanceCaption?: string;
 };
 
 function PaperWalletCard({
@@ -164,6 +401,7 @@ function PaperWalletCard({
   isSaving,
   readError,
   onTransact,
+  balanceCaption = 'Paper SOL on this device only. No real SOL moves.',
 }: PaperWalletCardProps) {
   const { palette } = useAppearance();
   const styles = usePaletteStyles(createStyles);
@@ -205,9 +443,7 @@ function PaperWalletCard({
         <ObsidianText accessibilityLiveRegion="polite" selectable variant="heading">
           {ready ? formatSolAmount(balance) : 'Loading…'}
         </ObsidianText>
-        <ObsidianText variant="bodySecondary">
-          Paper SOL on this device only. No real SOL moves.
-        </ObsidianText>
+        <ObsidianText variant="bodySecondary">{balanceCaption}</ObsidianText>
         {readError ? (
           <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
             {readError}
@@ -580,6 +816,10 @@ function createStyles(palette: AppPalette) {
     },
     primaryButtonLabel: {
       color: palette.colors.onAccent,
+    },
+    retryButton: {
+      alignSelf: 'flex-start',
+      marginTop: palette.spacing.small,
     },
     activityList: {
       alignSelf: 'stretch',

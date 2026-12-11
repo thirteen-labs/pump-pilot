@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { createRequestHandler } from 'expo-server/adapter/http';
@@ -55,8 +55,85 @@ function applyDevCors(
   return false;
 }
 
+/**
+ * The Expo adapter serves HTML and API routes from `dist/server`, but it
+ * does not serve the exported client assets in `dist/client`. Serve those
+ * hashed JS/CSS/font files from this same origin so the production web
+ * build can actually boot; API and page routes fall through to the adapter.
+ */
+const clientBuild = path.join(process.cwd(), 'dist', 'client');
+const STATIC_CONTENT_TYPES: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.gif': 'image/gif',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function serveStaticClient(
+  request: import('node:http').IncomingMessage,
+  response: import('node:http').ServerResponse,
+): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  if (!request.url) return false;
+
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  } catch {
+    return false;
+  }
+  if (pathname.startsWith('/api/')) return false;
+
+  const relative = pathname.replace(/^\/+/, '');
+  if (!relative) return false;
+
+  const filePath = path.resolve(clientBuild, relative);
+  if (filePath !== clientBuild && !filePath.startsWith(`${clientBuild}${path.sep}`)) {
+    return false;
+  }
+
+  let stat: ReturnType<typeof statSync>;
+  try {
+    stat = statSync(filePath);
+  } catch {
+    return false;
+  }
+  if (!stat.isFile()) return false;
+
+  const extension = path.extname(filePath).toLowerCase();
+  response.setHeader(
+    'Content-Type',
+    STATIC_CONTENT_TYPES[extension] ?? 'application/octet-stream',
+  );
+  const immutable = pathname.startsWith('/_expo/static/') || pathname.startsWith('/assets/');
+  response.setHeader(
+    'Cache-Control',
+    immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+  );
+  response.setHeader('Content-Length', String(stat.size));
+  response.writeHead(200);
+  if (request.method === 'HEAD') {
+    response.end();
+  } else {
+    createReadStream(filePath).pipe(response);
+  }
+  return true;
+}
+
 const server = createServer((request, response) => {
   if (applyDevCors(request, response)) return;
+  if (serveStaticClient(request, response)) return;
   void requestHandler(request, response, (error?: unknown) => {
     if (error) {
       console.error(JSON.stringify({
