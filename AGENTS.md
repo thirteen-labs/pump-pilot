@@ -32,8 +32,9 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 npm run test:logic          # run the Vitest logic suites
 npm run licenses:generate   # regenerate the license catalog (start scripts run it too)
-npm run db:migrate          # apply the drizzle migrations (0001 discovery, 0002 bonding curve, 0003 auth)
+npm run db:migrate          # apply the drizzle migrations (0001 discovery, 0002 bonding curve, 0003 auth, 0004 token risk, 0005 paper trading, 0006 token holders, 0007 live wallet)
 npm run db:backfill-bonding-curves # fill missing bonding curves from verified PDA derivation
+npm run db:backfill-token-risk # fill missing token risk facts from mint accounts
 npm run server:build        # export the web build consumed by the Node server
 npm run server:start        # start the Node server and market worker
 ```

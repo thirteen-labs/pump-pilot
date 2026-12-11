@@ -20,7 +20,7 @@ Code in `src/app/(tabs)/index.tsx`, `src/components/home-dashboard.tsx`, and `sr
   - [x] Add in memory snapshot handling and focus, pull, and foreground interval refresh with stale and session reset behavior (**AC-7**, **AC-8**). Built 2026-12-11: in-memory snapshot (never persisted), focus + pull-to-refresh + 30s foreground interval, per-section stale marking on failed refresh, and full clear on session-subject change.
 - [ ] Verify it: `/check verify dashboard and analytics`
 - [x] Test it: `/test dashboard and analytics` (pure merge/ordering/conversion logic in `tests/home/dashboard.test.ts`, part of the 246-test logic suite; screen-level GA verify still owed)
-- [ ] Review it (fresh model): `/check review dashboard and analytics`
+- [x] Review it (fresh model): `/check review dashboard and analytics` (findings in `docs/reviews/2026-12-11-main-partial-completion.md`; verdict Blocked, 1 blocker in the live slice, 5 majors including dashboard realized P&L over held positions only; fresh subagent session, opus attempt failed for lack of credits, independence limited)
 - [ ] Document it: `/document dashboard and analytics`
 
 ### 23. Settings and privacy · needs a decision · GA

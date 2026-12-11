@@ -20,7 +20,15 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 | `market/repository.ts` | Market queries over Postgres |
 | `market/solana-rpc.ts` | Solana JSON RPC client with injectable fetch |
 | `market/pricing.ts`, `pump-pda.ts`, `pump-events.ts` | Pure pricing and Pump.fun decoding helpers |
+| `market/spot-price.ts` | Shared live bonding curve spot read for the price route and server paper orders |
+| `market/risk-capture.ts` | Mint authority, supply, and holder concentration capture from RPC reads |
+| `market/pump-program.ts` | Pump program address and create event discriminator |
 | `status/probes.ts` and `status/rate-limit.ts` | Health probes and the token bucket limiter |
+| `status/activity.ts` and `status/activity-feed.ts` | Signed in merged activity feed and pure ordering and paging helpers |
+| `paper/service.ts`, `paper/ledger.ts`, `paper/http.ts` | Server paper account mutations, pure ledger derivation, and route plumbing |
+| `dashboard/service.ts`, `dashboard/derive.ts`, `dashboard/http.ts` | Home dashboard aggregate, pure section derivation, and route plumbing |
+| `live/service.ts`, `live/worker.ts`, `live/http.ts` | Read only wallet tracking service, durable sync worker, and route plumbing |
+| `live/derive.ts` and `live/decoder.ts` | Live position and history derivation and conservative transaction decoding |
 
 ## Conventions
 
@@ -34,12 +42,20 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 - Environment is validated in `config.ts`. Required: `DATABASE_URL`, `SOLANA_RPC_HTTP_URL`. Optional: `AUTH_PUBLIC_BASE_URL`, `AUTH_DEV_OUTBOX_PATH`, `PORT`, `MARKET_POLL_INTERVAL_MS`.
 - To add a migration, add the SQL file under `drizzle/` and append its filename to the ordered list in `scripts/migrate.ts`.
 - Money and chain amounts use BigInt lamports and decimal strings. No float math on balances or prices.
+- Paper mutations run in one transaction after locking the portfolio row, check the idempotency key before pricing, return the original fill on duplicate keys, derive balances from the ledger, and write the order plus ledger entries atomically. Nothing is signed or submitted on chain, and the v1 swap fee is zero and stated as such.
+- Dashboard sections fail independently to unavailable. The bot, emergency stop, and strategy section stays unavailable until source contracts exist. Unvalued positions keep exposure and profit and loss null rather than a fabricated zero.
+- Status activity merges available cash and execution sources with deterministic ordering and sanitized expanded details. Sources with no producer yet stay labelled unavailable rather than empty.
+- Live wallet tracking accepts a public address only, stores no keys, and never signs. Audit events record event names only, never the wallet address. Sync work runs as durable portfolio jobs.
+- The public price route and server paper orders share the same bonding curve spot read, so pricing cannot drift between preview and execution paths.
 
 ## Gotchas
 
 - Run `npm run server:build` after route changes and before `npm run server:start`, since the server hosts the built output in `dist/`.
 - The token price endpoint costs two RPC calls per check and is rate limited (burst 10, refill 30 per minute). Keep a limiter on any new endpoint with a similar per call cost.
 - The market worker needs the checkpoint row to report healthy. A missing checkpoint means unknown health, not down health; keep the probe states distinct.
+- For a partial unique index, the Drizzle conflict target predicate must match the migration predicate exactly. A mismatch makes Postgres reject the insert instead of doing nothing on conflict.
+- Live positions and history derive from ledger entries. Unknown cost basis stays unknown; never fabricate a basis from wallet balance alone.
+- An activity cursor is bound to the filter it was minted under. Do not reuse a cursor across different activity filters.
 
 ## Related specs
 
@@ -48,5 +64,9 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 - [0015](../../../docs/specs/0015-token-discovery-signals.md): token discovery signals
 - [0011](../../../docs/specs/0011-status-center.md): status center
 - [0014](../../../docs/specs/0014-data-retrieval-api/index.md): data retrieval API
+- [0008](../../../docs/specs/0008-home-dashboard/index.md): home dashboard
+- [0006](../../../docs/specs/0006-portfolio-accounting.md): portfolio accounting
+- [0018](../../../docs/specs/0018-server-paper-trading.md): server paper trading
+- [0019](../../../docs/specs/0019-token-risk-capture.md): token risk capture
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

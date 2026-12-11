@@ -57,6 +57,11 @@ export interface LiveServiceDeps {
 
 const SYNC_COOLDOWN_MS = 60_000;
 
+// Must match the partial unique index predicate in
+// drizzle/0007_live_wallet.sql exactly, or Postgres rejects the
+// insert instead of treating a duplicate active job as a conflict.
+export const ACTIVE_LIVE_SYNC_DEDUPE_PREDICATE = sql`${portfolioJobs.dedupeKey} IS NOT NULL AND ${portfolioJobs.status} IN ('queued', 'running', 'retry_wait')`;
+
 type PortfolioRow = typeof portfolios.$inferSelect;
 type JobRow = typeof portfolioJobs.$inferSelect;
 
@@ -239,7 +244,7 @@ export function createLiveService({ db, readSpotPrice, now = () => new Date() }:
         })
         .onConflictDoNothing({
           target: [portfolioJobs.dedupeKey],
-          where: sql`${portfolioJobs.status} IN ('queued', 'running', 'retry_wait')`,
+          where: ACTIVE_LIVE_SYNC_DEDUPE_PREDICATE,
         })
         .returning({ id: portfolioJobs.id });
 

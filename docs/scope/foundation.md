@@ -110,7 +110,7 @@ Show service health, device connectivity, and sanitized personal activity in one
 **Spec**: [0011](../specs/0011-status-center.md)
 
 - [x] Design the Status center (spec): `/architect Status center`
-- [ ] Build it: `/develop Status center`
+- [x] Build it: `/develop Status center`
   - [x] Add public health aggregation and safe component probes (**AC-2**, **AC-10**, **AC-11**). `GET /api/health/status` returns API/database/market-worker/Solana RPC states with a 3s probe deadline and per-caller rate limiting; no raw errors are exposed.
   - [x] Build the Status route with device connectivity, API reachability, refresh lifecycle, and explicit states (**AC-1**, **AC-3**, **AC-7**, **AC-8**). `/status` screen: Server + Network sections, 30s foreground refresh, retained-but-stale values after a failed refresh.
   - [x] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Built 2026-12-11: `GET /api/status/activity` merges the user's paper executions and cash movements into one time-ordered cursor-paged feed with All/Executions/Cash filters and expandable sanitized detail rows; signal, risk-event, and service-incident categories report `unavailable` until their owning features ship. Verified by live HTTP smoke (deposit appears as a cash event; unauthenticated returns 401) and unit tests (`tests/status/activity-feed.test.ts`). Formal GA `/check verify` of the screen remains owed.
