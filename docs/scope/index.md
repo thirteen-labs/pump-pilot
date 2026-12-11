@@ -14,9 +14,9 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 |---|---------|------|--------|
 | A | Expo mobile foundation | Foundation | existing |
 | 1 | Workspace and build setup | Foundation | in-progress |
-| 2 | Coding standards and tooling | Foundation | planned |
-| 3 | Core data model | Foundation | planned |
-| 4 | API foundation | Foundation | planned |
+| 2 | Coding standards and tooling | Foundation | in-progress |
+| 3 | Core data model | Foundation | in-progress |
+| 4 | API foundation | Foundation | in-progress |
 | 5 | Authentication and sessions | Foundation | in-progress |
 | 6 | Mobile shell and navigation | Foundation | in-progress |
 | 7 | Market discovery worker | Market | done |
@@ -26,8 +26,8 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 11 | Realtime market updates | Market | planned |
 | 12 | Strategy configuration | Trading | planned |
 | 13 | Strategy state machine | Trading | planned |
-| 14 | Paper trading | Trading | planned |
-| 15 | Portfolio and accounting | Trading | planned |
+| 14 | Paper trading | Trading | in-progress |
+| 15 | Portfolio and accounting | Trading | in-progress |
 | 16 | Risk engine | Trading | planned |
 | 17 | Emergency stop | Trading | planned |
 | 18 | Copy trading | Trading | planned |
@@ -38,7 +38,7 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 23 | Settings and privacy | Product | planned |
 | 24 | Push alerts | Product | planned |
 | 25 | Observability and recovery | Operations | in-progress |
-| 26 | Android build and distribution | Operations | planned |
+| 26 | Android build and distribution | Operations | in-progress |
 | 27 | Controlled live release | Operations | planned |
 | 28 | Privacy and legal surfaces | Deferred | planned |
 | 29 | Team workspaces | Deferred | dropped |
@@ -47,16 +47,17 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 32 | Status center | Foundation | in-progress |
 | 33 | Paper order preview | Trading | in-progress |
 | 34 | Alerts inbox and preferences | Product | in-progress |
+| 35 | AI Bot tab shell | Foundation | in-progress |
 
 ## Epics
 
 | Epic | Status rollup | Scope |
 |------|---------------|-------|
-| Foundation | 1 existing, 5 in-progress, 3 planned | [foundation.md](foundation.md) |
+| Foundation | 1 existing, 9 in-progress | [foundation.md](foundation.md) |
 | Market | 1 done, 2 in-progress, 2 planned | [market.md](market.md) |
-| Trading | 1 in-progress, 10 planned | [trading.md](trading.md) |
+| Trading | 3 in-progress, 8 planned | [trading.md](trading.md) |
 | Product | 3 in-progress, 2 planned | [product.md](product.md) |
-| Operations | 1 in-progress, 2 planned | [operations.md](operations.md) |
+| Operations | 2 in-progress, 1 planned | [operations.md](operations.md) |
 
 ## Deferred
 

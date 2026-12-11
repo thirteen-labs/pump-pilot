@@ -12,6 +12,13 @@ function token(overrides: Partial<MarketToken> = {}): MarketToken {
     name: 'Example Token',
     symbol: 'EXMPL',
     creator: 'CreatorAddress1111111111111111111111111',
+    mintAuthority: null,
+    freezeAuthority: null,
+    supplyAtomic: null,
+    riskCapturedAt: null,
+    topHolderShareBps: null,
+    largestAccountsReturned: null,
+    holdersCapturedAt: null,
     metadataUri: 'https://example.com/metadata.json',
     createdAtSeconds: '1794400000',
     firstSeenAt: '2026-12-10T10:00:00.000Z',
@@ -37,7 +44,46 @@ describe('getTokenSignals', () => {
 
   it('reports untracked data as unknown when no history query ran', () => {
     expect(signal('creator-history')).toMatchObject({ kind: 'unknown' });
-    expect(signal('liquidity-holders')).toMatchObject({ kind: 'unknown' });
+    expect(signal('holders')).toMatchObject({ kind: 'unknown' });
+    expect(signal('liquidity')).toMatchObject({ kind: 'unknown' });
+    expect(signal('mint-authority')).toMatchObject({ kind: 'unknown' });
+    expect(signal('freeze-authority')).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('reports captured authority state from the mint account (spec 0019)', () => {
+    const captured = { riskCapturedAt: '2026-12-10T10:00:00.000Z' };
+    expect(signal('mint-authority', captured)).toMatchObject({ kind: 'present' });
+    expect(signal('freeze-authority', captured)).toMatchObject({ kind: 'present' });
+    expect(
+      signal('mint-authority', {
+        ...captured,
+        mintAuthority: 'CreatorAddress1111111111111111111111111',
+      }),
+    ).toMatchObject({ kind: 'caution' });
+    expect(
+      signal('freeze-authority', {
+        ...captured,
+        freezeAuthority: 'CreatorAddress1111111111111111111111111',
+      }),
+    ).toMatchObject({ kind: 'caution' });
+  });
+
+  it('reports captured holder concentration excluding the vault (spec 0019 follow-up)', () => {
+    const captured = {
+      holdersCapturedAt: '2026-12-11T10:00:00.000Z',
+      largestAccountsReturned: 3,
+    };
+    const low = signal('holders', { ...captured, topHolderShareBps: 3333 });
+    expect(low).toMatchObject({ kind: 'present' });
+    expect(low?.detail).toContain('33.33%');
+    expect(low?.detail).toContain('excluding the bonding curve vault');
+
+    const high = signal('holders', { ...captured, topHolderShareBps: 7500 });
+    expect(high).toMatchObject({ kind: 'caution' });
+    expect(high?.detail).toContain('75%');
+
+    // Share without a capture timestamp must stay unknown.
+    expect(signal('holders', { topHolderShareBps: 100 })).toMatchObject({ kind: 'unknown' });
   });
 
   it('reports creator history from the discovered-set count when provided', () => {
@@ -79,6 +125,6 @@ describe('getTokenSignals', () => {
     );
     expect(evaluation.summary).toContain('1 missing');
     expect(evaluation.summary).toContain('1 caution');
-    expect(evaluation.summary).toContain('2 unknown');
+    expect(evaluation.summary).toContain('5 unknown');
   });
 });

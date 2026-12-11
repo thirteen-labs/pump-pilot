@@ -97,26 +97,72 @@ function isOnEd25519Curve(bytes: Uint8Array): boolean {
 }
 
 const PDA_MARKER = Buffer.from('ProgramDerivedAddress', 'utf8');
-const BONDING_CURVE_SEED = Buffer.from('bonding-curve', 'utf8');
-const PUMP_PROGRAM_ID = decodeBase58(PUMP_PROGRAM_ADDRESS);
+
+function decodePublicKey(address: string, label: string): Buffer {
+  const bytes = decodeBase58(address);
+  if (bytes.length !== 32) {
+    throw new Error(`${label} must decode to a 32-byte public key.`);
+  }
+  return bytes;
+}
 
 /**
- * Derives the bonding-curve address for `mint`. Throws when the mint is
- * not a 32-byte base58 public key.
+ * Finds a program-derived address for `seeds` under `programId`: tries
+ * bumps 255 down to 0 and returns the first candidate that falls off
+ * the Ed25519 curve.
  */
-export function derivePumpBondingCurve(mint: string): string {
-  const mintBytes = decodeBase58(mint);
-  if (mintBytes.length !== 32) {
-    throw new Error('Mint must decode to a 32-byte public key.');
-  }
-
+export function findProgramAddress(seeds: readonly Buffer[], programId: string): string {
+  const programIdBytes = decodePublicKey(programId, 'Program id');
   for (let bump = 255; bump >= 0; bump -= 1) {
     const candidate = createHash('sha256')
-      .update(Buffer.concat([BONDING_CURVE_SEED, mintBytes, Buffer.from([bump]), PUMP_PROGRAM_ID, PDA_MARKER]))
+      .update(Buffer.concat([...seeds, Buffer.from([bump]), programIdBytes, PDA_MARKER]))
       .digest();
     if (!isOnEd25519Curve(candidate)) {
       return encodeBase58(candidate);
     }
   }
   throw new Error('No valid PDA bump exists for this mint.');
+}
+
+const BONDING_CURVE_SEED = Buffer.from('bonding-curve', 'utf8');
+
+/**
+ * Derives the bonding-curve address for `mint`. Throws when the mint is
+ * not a 32-byte base58 public key.
+ */
+export function derivePumpBondingCurve(mint: string): string {
+  const mintBytes = decodePublicKey(mint, 'Mint');
+  return findProgramAddress([BONDING_CURVE_SEED, mintBytes], PUMP_PROGRAM_ADDRESS);
+}
+
+/** SPL Token program (classic token accounts). */
+export const TOKEN_PROGRAM_ADDRESS = 'TokenkegQfeZYiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+/** Token-2022 program. Pump.fun mints are Token-2022 accounts (verified
+ * on chain 2026-12-11, `work/probe-holder-vault2.ts`), so their bonding
+ * curve vaults are ATAs seeded with this program id. */
+export const TOKEN_2022_PROGRAM_ADDRESS = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+/** Associated Token Account program (docs.solana.com derivation recipe). */
+export const ASSOCIATED_TOKEN_PROGRAM_ADDRESS =
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+
+/**
+ * Derives the associated token account of `wallet` for `mint` under the
+ * ATA program with seeds [wallet, token program, mint]. Used to locate
+ * a bonding curve's token vault so holder concentration can exclude it
+ * (spec 0019 follow-up; verified on chain before any capture relies on
+ * it).
+ */
+export function deriveAssociatedTokenAddress(
+  wallet: string,
+  mint: string,
+  tokenProgramAddress: string = TOKEN_PROGRAM_ADDRESS,
+): string {
+  return findProgramAddress(
+    [
+      decodePublicKey(wallet, 'Wallet'),
+      decodePublicKey(tokenProgramAddress, 'Token program'),
+      decodePublicKey(mint, 'Mint'),
+    ],
+    ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  );
 }

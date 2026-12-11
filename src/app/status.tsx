@@ -13,6 +13,7 @@ import {
   isComponentStale,
   type ComponentHealth,
 } from '@/features/status/contracts';
+import { useAuth } from '@/features/auth/auth-provider';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 import { ApiError } from '@/services/data-api';
@@ -21,6 +22,8 @@ const STATUS_REFRESH_MS = 30_000;
 
 export default function StatusScreen() {
   const { palette } = useAppearance();
+  const { status: authStatus } = useAuth();
+  const signedIn = authStatus === 'signed-in';
   const styles = usePaletteStyles(createStyles);
   const network = useNetworkState();
   const query = useQuery({
@@ -106,17 +109,31 @@ export default function StatusScreen() {
         <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
           Activity
         </ObsidianText>
-        <EmptyStateCard
-          description="Your signals, executions, and risk events will appear here after you sign in. Authentication is not connected yet, so no activity is shown."
-          icon={
-            <Lock
-              color={palette.colors.textMuted}
-              height={palette.spacing.icon}
-              width={palette.spacing.icon}
-            />
-          }
-          title="Sign in required"
-        />
+        {signedIn ? (
+          <EmptyStateCard
+            description="Your signals, executions, and risk events will appear here once your account has trading activity. Server paper trading is not connected yet."
+            icon={
+              <RefreshCircle
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title="No activity yet"
+          />
+        ) : (
+          <EmptyStateCard
+            description="Sign in to see your signals, executions, and risk events here. Activity appears once your account has trading events."
+            icon={
+              <Lock
+                color={palette.colors.textMuted}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title="Sign in required"
+          />
+        )}
       </View>
     </ObsidianScreen>
   );

@@ -35,7 +35,9 @@ Explain token metrics, wallet and creator context, hard rejection reasons, chart
 - [x] Build the discovery-signals breakdown on token detail (present/caution/missing/unknown per stored field; untracked data labeled unknown; no aggregate verdict).
 - [x] Capture each token's bonding-curve account at ingestion and read live spot price from its reserves (spec [0016](../specs/0016-bonding-curve-pricing.md)); token detail shows the spot estimate and an explicit "Graduated" state once the curve completes. Pre-capture rows were backfilled via the verified PDA derivation (`npm run db:backfill-bonding-curves`).
 - [x] Creator history over the discovered set: `?creator=` query with exact count, signal, and tappable token list on token detail (spec 0016).
-- [ ] Capture holder counts and authority state in the worker, then add the weighted score and hard rejection rules.
+- [x] Capture authority state in the worker (spec [0019](../specs/0019-token-risk-capture.md)): mint authority, freeze authority, and supply from the parsed mint account at ingestion (migration `0004_token_risk_capture.sql`); legacy rows backfilled 8/8 via `npm run db:backfill-token-risk`. Token detail signals now report revoked vs retained authorities; uncaptured rows stay unknown.
+- [x] Capture holder concentration excluding the bonding-curve vault (spec [0019](../specs/0019-token-risk-capture.md) follow-up): vault ATA derivation verified on chain 5/5 (`work/probe-holder-vault.ts`; Pump.fun vaults are Token-2022 ATAs, exclusion by address). Worker captures top-holder share (bps) + accounts-returned at ingestion (migration `0006_token_holders.sql`); legacy rows backfilled 8/8. Token detail reports the share at capture; uncaptured rows stay unknown.
+- [ ] Capture true holder counts, then add the weighted score and hard rejection rules. Counts stay unknown with the blocker named on screen: standard RPC caps largest-accounts at 20, so true counts need an indexer decision (spec 0019 follow-up).
 
 ### 10. Wallet tracking · needs a decision
 

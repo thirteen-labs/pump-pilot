@@ -63,6 +63,7 @@
     "eas-build-post-install": "npm run licenses:generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:backfill-bonding-curves": "tsx scripts/backfill-bonding-curves.ts",
+    "db:backfill-token-risk": "tsx scripts/backfill-token-risk.ts",
     "server:build": "npm run licenses:generate && expo export --platform web",
     "server:start": "tsx scripts/serve.ts"
   },

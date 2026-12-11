@@ -3,12 +3,15 @@ import type { MarketToken } from './contracts';
 /**
  * Discovery signals for a token (feature #9, spec 0015).
  *
- * These summarize ONLY the stored creation record (name, symbol, metadata
- * URI, creator, discovery time). Liquidity, holders, authorities, and
- * creator history are not captured yet, so they are reported as unknown —
- * never estimated. There is deliberately no aggregate "approved" verdict
- * and no buy recommendation: a completeness summary of a creation record
- * must not read as a safety score.
+ * These summarize ONLY the stored record (name, symbol, metadata URI,
+ * creator, discovery time, and the mint authority facts captured at
+ * ingestion (spec 0019) plus holder concentration over the largest
+ * accounts excluding the bonding-curve vault. Liquidity depth and true
+ * holder counts are not captured yet, so they are reported as unknown —
+ * never estimated. There
+ * is deliberately no aggregate "approved" verdict and no buy
+ * recommendation: a completeness summary of a creation record must not
+ * read as a safety score.
  */
 export type SignalKind = 'present' | 'caution' | 'missing' | 'unknown';
 
@@ -68,11 +71,15 @@ export function getTokenSignals(
               : `${creatorDiscoveredCount} tokens by this creator in the discovered set (including this one).`,
         },
   );
+  signals.push(mintAuthoritySignal(token));
+  signals.push(freezeAuthoritySignal(token));
+  signals.push(holdersSignal(token));
   signals.push({
-    id: 'liquidity-holders',
-    label: 'Liquidity and holders',
+    id: 'liquidity',
+    label: 'Liquidity',
     kind: 'unknown',
-    detail: 'Liquidity, holder, and authority data are not captured yet.',
+    detail:
+      'Liquidity depth is not in the stored record. The live spot price read shows bonding curve reserves separately.',
   });
 
   const present = signals.filter((s) => s.kind === 'present').length;
@@ -87,6 +94,88 @@ export function getTokenSignals(
       `${present} present, ${caution} caution, ${missing} missing, ${unknown} unknown. ` +
       'This summarizes the stored creation record only — it is not a safety score.',
   };
+}
+
+function mintAuthoritySignal(token: MarketToken): DiscoverySignal {
+  if (!token.riskCapturedAt) {
+    return {
+      id: 'mint-authority',
+      label: 'Mint authority',
+      kind: 'unknown',
+      detail: 'Mint authority state is not captured yet for this token.',
+    };
+  }
+  return token.mintAuthority
+    ? {
+        id: 'mint-authority',
+        label: 'Mint authority',
+        kind: 'caution',
+        detail: 'Minting authority is still held: more tokens could be minted.',
+      }
+    : {
+        id: 'mint-authority',
+        label: 'Mint authority',
+        kind: 'present',
+        detail: 'Minting authority revoked: no more tokens can be minted.',
+      };
+}
+
+function freezeAuthoritySignal(token: MarketToken): DiscoverySignal {
+  if (!token.riskCapturedAt) {
+    return {
+      id: 'freeze-authority',
+      label: 'Freeze authority',
+      kind: 'unknown',
+      detail: 'Freeze authority state is not captured yet for this token.',
+    };
+  }
+  return token.freezeAuthority
+    ? {
+        id: 'freeze-authority',
+        label: 'Freeze authority',
+        kind: 'caution',
+        detail: 'Freeze authority is still held: wallets holding this token could be frozen.',
+      }
+    : {
+        id: 'freeze-authority',
+        label: 'Freeze authority',
+        kind: 'present',
+        detail: 'Freeze authority revoked: holdings cannot be frozen.',
+      };
+}
+
+function formatBpsPercent(bps: number): string {
+  const whole = Math.floor(bps / 100);
+  const fraction = bps % 100;
+  if (fraction === 0) return `${whole}%`;
+  return `${whole}.${String(fraction).padStart(2, '0').replace(/0$/, '')}%`;
+}
+
+function holdersSignal(token: MarketToken): DiscoverySignal {
+  if (!token.holdersCapturedAt || token.topHolderShareBps === null) {
+    return {
+      id: 'holders',
+      label: 'Holders',
+      kind: 'unknown',
+      detail:
+        'Holder concentration is not captured yet for this token. True holder counts need an indexer decision; concentration is measured over the largest accounts with the bonding curve vault excluded.',
+    };
+  }
+  const share = formatBpsPercent(token.topHolderShareBps);
+  const checked = token.largestAccountsReturned ?? 0;
+  return token.topHolderShareBps > 5_000
+    ? {
+        id: 'holders',
+        label: 'Holders',
+        kind: 'caution',
+        detail: `One holder (excluding the bonding curve vault) held ${share} of supply when captured — more than half. Based on the ${checked} largest accounts returned by the RPC.`,
+      }
+    : {
+        id: 'holders',
+        label: 'Holders',
+        kind: 'present',
+        detail: `The largest holder excluding the bonding curve vault held ${share} of supply when captured. Based on the ${checked} largest accounts returned by the RPC; total holder counts are not tracked.`,
+      };
 }
 
 function metadataSignal(token: MarketToken): DiscoverySignal {

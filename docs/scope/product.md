@@ -72,6 +72,6 @@ Manage a local appearance preference, static API details, and a Tools used page 
   - [x] Generate production license metadata and add the static About summary (**AC-6**, **AC-8**, **AC-9**).
   - [x] Add the Tools used screen with curated tool links and the grouped license summary (**AC-7**, **AC-10**).
 - [ ] Verify it: `/check verify settings appearance and About`
-- [ ] Test it: `/test settings appearance and About`
+- [x] Test it: `/test settings appearance and About` (appearance, license catalog, and tools logic in `tests/settings/` and `tests/about/`, part of the 175 test logic suite; screen level verify still owed)
 - [ ] Review it (fresh model): `/check review settings appearance and About`
 - [ ] Document it: `/document settings appearance and About`

@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import { PUMP_PROGRAM_ADDRESS } from './pump-program';
+import {
+  bondingCurveVaultAddresses,
+  parseHolderConcentration,
+  parseTokenRiskData,
+  type HolderConcentrationData,
+  type LargestTokenAccount,
+  type TokenRiskData,
+} from './risk-capture';
 
 export type FetchImplementation = (
   input: string,
@@ -164,6 +172,70 @@ export class SolanaRpcClient {
       }),
     );
     return result.value?.data.parsed.info.decimals ?? null;
+  }
+
+  /**
+   * Authority and supply facts from the parsed SPL mint account (spec
+   * 0019), or null when the account is missing or unreadable.
+   */
+  async getTokenRiskData(mint: string): Promise<TokenRiskData | null> {
+    const result = await this.request(
+      'getAccountInfo',
+      [mint, { commitment: 'confirmed', encoding: 'jsonParsed' }],
+      z.object({
+        value: z.object({
+          data: z.object({
+            parsed: z.object({ info: z.unknown() }),
+          }),
+        }).nullable(),
+      }),
+    );
+    if (!result.value) return null;
+    return parseTokenRiskData(result.value.data.parsed.info);
+  }
+
+  /**
+   * The twenty largest token accounts for a mint (Solana RPC cap), or
+   * null when the response is unreadable. Amounts are atomic strings.
+   */
+  async getTokenLargestAccounts(mint: string): Promise<LargestTokenAccount[] | null> {
+    const result = await this.request(
+      'getTokenLargestAccounts',
+      [mint, { commitment: 'confirmed' }],
+      z.object({
+        value: z.array(
+          z.object({
+            address: z.string().min(32).max(44),
+            amount: z.string().regex(/^\d+$/),
+          }),
+        ),
+      }),
+    );
+    return result.value.map((entry) => ({
+      address: entry.address,
+      amountAtomic: entry.amount,
+    }));
+  }
+
+  /**
+   * Holder concentration excluding the bonding-curve vault (spec 0019
+   * follow-up, vault derivation verified on chain). Null when the mint
+   * has no recorded bonding curve or the accounts cannot be read.
+   * Throws on RPC transport failures so callers can log and continue.
+   */
+  async getHolderConcentration(
+    mint: string,
+    bondingCurve: string | null,
+    supplyAtomic: string,
+  ): Promise<HolderConcentrationData | null> {
+    if (!bondingCurve) return null;
+    const accounts = await this.getTokenLargestAccounts(mint);
+    if (!accounts) return null;
+    return parseHolderConcentration(
+      accounts,
+      bondingCurveVaultAddresses(bondingCurve, mint),
+      supplyAtomic,
+    );
   }
 
   async getHealth(): Promise<boolean> {

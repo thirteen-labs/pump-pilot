@@ -1,0 +1,26 @@
+# Local development database (feature #1). The Node server, worker, and
+# Expo app run on the host via npm (see README "Get started"); only
+# PostgreSQL runs in Docker so the $0 local stack needs no cloud service.
+#
+#   docker compose up -d db
+#   DATABASE_URL=postgresql://pump_pilot:pump_pilot@localhost:5432/pump_pilot
+#   npm run db:migrate
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pump_pilot
+      POSTGRES_PASSWORD: pump_pilot
+      POSTGRES_DB: pump_pilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pump-pilot-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pump_pilot -d pump_pilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pump-pilot-db:

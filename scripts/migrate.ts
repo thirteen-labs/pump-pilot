@@ -25,6 +25,9 @@ async function main() {
       '0001_market_discovery.sql',
       '0002_bonding_curve.sql',
       '0003_auth.sql',
+      '0004_token_risk_capture.sql',
+      '0005_paper_trading.sql',
+      '0006_token_holders.sql',
     ];
     await sql.begin(async (transaction) => {
       for (const file of migrations) {

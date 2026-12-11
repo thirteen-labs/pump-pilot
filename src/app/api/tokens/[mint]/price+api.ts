@@ -1,9 +1,7 @@
-import { TokenPriceSchema, type TokenPrice } from '@/features/market/price';
 import { readServerConfig } from '@/server/config';
 import { getDatabase } from '@/server/database/client';
-import { PUMP_PROGRAM_ADDRESS } from '@/server/market/pump-program';
 import { SolanaRpcClient, SolanaRpcError } from '@/server/market/solana-rpc';
-import { decodeBondingCurveReserves, spotSolPerToken } from '@/server/market/pricing';
+import { readTokenSpotPrice } from '@/server/market/spot-price';
 import { getMarketToken } from '@/server/market/repository';
 import { createRateLimiter } from '@/server/status/rate-limit';
 
@@ -63,86 +61,9 @@ export async function GET(
       );
     }
 
-    const unavailable = (bondingCurve: string | null): TokenPrice => ({
-      mint,
-      status: 'unavailable',
-      spotSolPerToken: null,
-      tokenDecimals: null,
-      virtualSolLamports: null,
-      virtualTokenAtomic: null,
-      bondingCurve,
-      observedAt: new Date().toISOString(),
-    });
-
-    if (!token.bondingCurve) {
-      return Response.json(TokenPriceSchema.parse(unavailable(null)));
-    }
-
     const rpc = new SolanaRpcClient(readServerConfig().SOLANA_RPC_HTTP_URL);
-    const [curveAccount, tokenDecimals] = await Promise.all([
-      rpc.getAccountInfoBase64(token.bondingCurve),
-      rpc.getMintDecimals(mint),
-    ]);
-
-    // The reserves only count when the account is actually owned by the
-    // Pump program and the mint decimals are readable.
-    if (
-      !curveAccount ||
-      curveAccount.owner !== PUMP_PROGRAM_ADDRESS ||
-      tokenDecimals === null
-    ) {
-      return Response.json(
-        TokenPriceSchema.parse(unavailable(token.bondingCurve)),
-      );
-    }
-
-    let reserves;
-    try {
-      reserves = decodeBondingCurveReserves(curveAccount.dataBase64);
-    } catch {
-      // Owned by the Pump program but unreadable: no usable price exists.
-      return Response.json(
-        TokenPriceSchema.parse(unavailable(token.bondingCurve)),
-      );
-    }
-    // A graduated curve has migrated off the bonding curve and its
-    // reserves are zeroed: report completion explicitly instead of a
-    // generic unavailable, so clients can explain why no spot price
-    // (or paper quote) applies.
-    if (reserves.complete) {
-      return Response.json(
-        TokenPriceSchema.parse({
-          mint,
-          status: 'completed',
-          spotSolPerToken: null,
-          tokenDecimals,
-          virtualSolLamports: reserves.virtualSolLamports.toString(),
-          virtualTokenAtomic: reserves.virtualTokenAtomic.toString(),
-          bondingCurve: token.bondingCurve,
-          observedAt: new Date().toISOString(),
-        } satisfies TokenPrice),
-      );
-    }
-
-    const spot = spotSolPerToken(reserves, tokenDecimals);
-    if (spot === null) {
-      return Response.json(
-        TokenPriceSchema.parse(unavailable(token.bondingCurve)),
-      );
-    }
-
-    return Response.json(
-      TokenPriceSchema.parse({
-        mint,
-        status: 'fresh',
-        spotSolPerToken: spot,
-        tokenDecimals,
-        virtualSolLamports: reserves.virtualSolLamports.toString(),
-        virtualTokenAtomic: reserves.virtualTokenAtomic.toString(),
-        bondingCurve: token.bondingCurve,
-        observedAt: new Date().toISOString(),
-      } satisfies TokenPrice),
-    );
+    const price = await readTokenSpotPrice(token, rpc);
+    return Response.json(price);
   } catch (error) {
     const isRpcFailure = error instanceof SolanaRpcError;
     console.error(JSON.stringify({

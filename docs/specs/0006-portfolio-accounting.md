@@ -1,7 +1,7 @@
 # 0006. Portfolio and accounting
 
 **Date**: 2026-12-07
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

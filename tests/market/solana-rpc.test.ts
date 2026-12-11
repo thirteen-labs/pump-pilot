@@ -122,6 +122,94 @@ describe('SolanaRpcClient', () => {
     });
   });
 
+  it('reads mint authority facts from the parsed mint account (spec 0019)', async () => {
+    const fetchImplementation = vi.fn<FetchImplementation>()
+      .mockResolvedValueOnce(jsonResponse({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          value: {
+            data: {
+              parsed: {
+                info: {
+                  decimals: 6,
+                  mintAuthority: null,
+                  freezeAuthority: 'CreatorAddress1111111111111111111111111',
+                  supply: '1000000000000000',
+                  isInitialized: true,
+                },
+              },
+            },
+          },
+        },
+      }));
+    const rpc = new SolanaRpcClient(
+      'https://rpc.example.invalid',
+      fetchImplementation,
+    );
+
+    await expect(rpc.getTokenRiskData('mint-address')).resolves.toEqual({
+      mintAuthority: null,
+      freezeAuthority: 'CreatorAddress1111111111111111111111111',
+      supplyAtomic: '1000000000000000',
+    });
+
+    const request = JSON.parse(String(fetchImplementation.mock.calls[0][1]?.body)) as {
+      method: string;
+      params: [string, Record<string, unknown>];
+    };
+    expect(request.method).toBe('getAccountInfo');
+    expect(request.params[0]).toBe('mint-address');
+    expect(request.params[1]).toMatchObject({ encoding: 'jsonParsed' });
+  });
+
+  it('computes holder concentration excluding the curve vault (spec 0019)', async () => {
+    // Verified on-chain pair (probe 2026-12-11): this curve/mint vault ATA
+    // is Egqto6... and holds 90% here, so the top non-vault holder is 5%.
+    const fetchImplementation = vi.fn<FetchImplementation>()
+      .mockResolvedValueOnce(jsonResponse({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          value: [
+            {
+              address: 'Egqto6Z1V3HVLyzxpi3bChWxgrWjFjsYxbBEEtY8sdTv',
+              amount: '900000',
+              decimals: 6,
+              uiAmount: 0.9,
+            },
+            {
+              address: 'CreatorAddress1111111111111111111111111',
+              amount: '50000',
+              decimals: 6,
+              uiAmount: 0.05,
+            },
+          ],
+        },
+      }));
+    const rpc = new SolanaRpcClient(
+      'https://rpc.example.invalid',
+      fetchImplementation,
+    );
+
+    await expect(
+      rpc.getHolderConcentration(
+        '5UYNJccpDw2182ybhfSojEbs9S4rUy5zen8DYhFGpump',
+        'EwxUL662vht2akJyQABXXChZwuoGGZoisTm67VqTH8dq',
+        '1000000',
+      ),
+    ).resolves.toEqual({
+      topHolderShareBps: 500,
+      largestAccountsReturned: 2,
+      vaultExcluded: true,
+    });
+
+    const request = JSON.parse(String(fetchImplementation.mock.calls[0][1]?.body)) as {
+      method: string;
+    };
+    expect(request.method).toBe('getTokenLargestAccounts');
+  });
+
   it('fails explicitly when the RPC endpoint is unavailable', async () => {
     const rpc = new SolanaRpcClient(
       'https://rpc.example.invalid',

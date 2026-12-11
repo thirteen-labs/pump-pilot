@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeBase58,
+  deriveAssociatedTokenAddress,
   derivePumpBondingCurve,
   encodeBase58,
+  TOKEN_2022_PROGRAM_ADDRESS,
 } from '../../src/server/market/pump-pda';
 
 describe('base58 codec', () => {
@@ -50,5 +52,29 @@ describe('derivePumpBondingCurve', () => {
   it('rejects mints that do not decode to 32 bytes', () => {
     expect(() => derivePumpBondingCurve('1111')).toThrow('32-byte');
     expect(() => derivePumpBondingCurve('not-base58-0')).toThrow();
+  });
+});
+
+describe('deriveAssociatedTokenAddress', () => {
+  it('derives the bonding-curve vault seen on-chain (Token-2022 ATA)', () => {
+    // Verified 2026-12-11 (work/probe-holder-vault.ts): for this mint the
+    // vault ATA below is the #1 largest token account and its token
+    // account owner is the bonding curve. Pump.fun mints are Token-2022,
+    // so the ATA seed uses the Token-2022 program id.
+    expect(
+      deriveAssociatedTokenAddress(
+        'EwxUL662vht2akJyQABXXChZwuoGGZoisTm67VqTH8dq',
+        '5UYNJccpDw2182ybhfSojEbs9S4rUy5zen8DYhFGpump',
+        TOKEN_2022_PROGRAM_ADDRESS,
+      ),
+    ).toBe('Egqto6Z1V3HVLyzxpi3bChWxgrWjFjsYxbBEEtY8sdTv');
+  });
+
+  it('differs between the classic and Token-2022 seeds', () => {
+    const wallet = 'EwxUL662vht2akJyQABXXChZwuoGGZoisTm67VqTH8dq';
+    const mint = '5UYNJccpDw2182ybhfSojEbs9S4rUy5zen8DYhFGpump';
+    expect(deriveAssociatedTokenAddress(wallet, mint)).not.toBe(
+      deriveAssociatedTokenAddress(wallet, mint, TOKEN_2022_PROGRAM_ADDRESS),
+    );
   });
 });

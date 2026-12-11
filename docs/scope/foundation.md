@@ -25,31 +25,34 @@ Development must work with Docker Compose and an Android emulator or sideloaded 
 - [ ] Review it (fresh model): `/check review workspace and build setup`
 - [ ] Document it: `/document workspace and build setup`
 
+Status note (2026-12-11 audit, updated same day): the monorepo shape was superseded by the single-package Expo monolith (spec [0003](../specs/0003-unified-frontend-server-monolith.md)); app, API, and worker start from the root package; `expo-doctor` passes 20/20. `docker-compose.yml` now provides the local PostgreSQL (host runs the server/app via npm), and `eas.json` adds development/preview/production profiles (preview resolves APK + EAS-managed credentials via `eas-cli config`). The scaffold box stays unticked until an Android emulator/dev-build run verifies the full Done-when on device.
+
 Spec [0001](../specs/0001-workspace-and-build-setup.md)
 
-### 2. Coding standards and tooling
+### 2. Coding standards and tooling · in-progress
 
 Capture the current conventions and enforce lint, typecheck, formatting, testing, and Expo dependency compatibility.
 
 **Done when:** a fresh checkout has one documented setup path and all project checks run consistently.
 
-- [ ] Capture conventions and tooling: `/audit`
+- [x] Capture conventions and tooling: `/audit` — root `AGENTS.md` plus nested auth/server context files exist (2026-12-11 audit); `expo lint`, `tsc --noEmit`, and `npm run test:logic` (175 tests) are the enforced gates. A formatter config and Expo doctor in CI remain open.
 
-### 3. Core data model · needs a decision
+### 3. Core data model · in-progress
 
 Define users, devices, tokens, market snapshots, wallets, strategies, orders, positions, trades, risk decisions, and audit records.
 
 **Done when:** the schema can support discovery, paper accounting, strategy recovery, live reconciliation, and audit history without a breaking redesign.
 
 - [ ] Design the core data model (spec): `/architect core data model`
+- [x] Partial schema shipped from feature specs: market tokens/events (0001–0002), users and auth sessions with verification/reset challenges (0003), worker checkpoints, and mint risk capture columns (0004, spec [0019](../specs/0019-token-risk-capture.md)). Wallets, strategies, orders, positions, trades, risk decisions, and audit tables are still owed; the server paper tables are designed in spec [0018](../specs/0018-server-paper-trading.md).
 
-### 4. API foundation · needs a decision
+### 4. API foundation · in-progress
 
 Create the Fastify server, shared response shapes, validation boundary, authentication middleware, database access, and health endpoints.
 
 **Done when:** the API is testable locally and rejects malformed or unauthorized requests consistently.
 
-- [ ] Design the API foundation (spec): `/architect API foundation`
+- [x] Design the API foundation (spec): `/architect API foundation` — decided differently in spec [0003](../specs/0003-unified-frontend-server-monolith.md): no Fastify. Expo Router API routes plus a custom Node server (`scripts/serve.ts`) host 18 routes (auth, health, tokens/pricing) with Zod contracts, session guard middleware, rate limiting, and Drizzle access. The Fastify wording above is superseded by spec 0003.
 
 ### 5. Authentication and sessions · in-progress · GA
 
@@ -94,7 +97,7 @@ Build the mobile account entry, verification, recovery, and session management s
   - [x] Add account recovery, reset link handling, and safe error states (**AC-4**, **AC-5**, **AC-10**, **AC-11**). `recover-account` + `reset-password` + `/auth/reset` landing; token held in memory only, stripped from the route on arrival; generic copy per the spec error table (`src/features/auth/client.ts`).
   - [x] Add Settings entry, protected session list, remote revocation, sign out, and session cleanup (**AC-6** to **AC-11**). Settings Account row → Sign in / Sessions; `/sessions` guarded, confirmation panels, server-confirmed-only removal and sign-out; query cache cleared when the session ends.
 - [ ] Verify it: `/check verify sign in and session screens`
-- [x] Test it: `/test sign in and session screens` (44 logic tests under `tests/auth/`: client error mapping, session storage expiry and hydration plan, navigation allowlist and guard decision table; plus 10 data-api command tests under `tests/services/`; part of the 168 test logic suite)
+- [x] Test it: `/test sign in and session screens` (44 logic tests under `tests/auth/`: client error mapping, session storage expiry and hydration plan, navigation allowlist and guard decision table; plus 10 data-api command tests under `tests/services/`; part of the 175 test logic suite)
 - [x] Review it (fresh model): `/check review sign in and session screens` (findings in `docs/reviews/2026-12-11-main.md`; verdict Changes requested, 0 blockers, 4 majors; same model family as author in this harness, so independence is limited)
 - [ ] Document it: `/document sign in and session screens`
 
@@ -110,9 +113,16 @@ Show service health, device connectivity, and sanitized personal activity in one
 - [ ] Build it: `/develop Status center`
   - [x] Add public health aggregation and safe component probes (**AC-2**, **AC-10**, **AC-11**). `GET /api/health/status` returns API/database/market-worker/Solana RPC states with a 3s probe deadline and per-caller rate limiting; no raw errors are exposed.
   - [x] Build the Status route with device connectivity, API reachability, refresh lifecycle, and explicit states (**AC-1**, **AC-3**, **AC-7**, **AC-8**). `/status` screen: Server + Network sections, 30s foreground refresh, retained-but-stale values after a failed refresh.
-  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Authentication now exists end to end (#5 service + #31 screens shipped 2026-12-10); still blocked on the owning signal/execution/risk event contracts that would feed the activity stream; the screen shows a sign-in-required state.
+  - [ ] Add the authenticated merged Activity feed, filters, cursor paging, and sanitized detail (**AC-4**, **AC-5**, **AC-6**, **AC-9**, **AC-11**). Authentication now exists end to end (#5 service + #31 screens shipped 2026-12-10); still blocked on the owning signal/execution/risk event contracts that would feed the activity stream. The placeholder copy is fixed (2026-12-11): signed-out users see Sign in required, signed-in users see an honest No activity yet state naming the missing server paper trading feed (spec [0018](../specs/0018-server-paper-trading.md)).
   - [ ] Link Status from Settings and handle partial failures, stale data, and privacy boundaries (**AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**). Settings link, partial-failure and stale handling done; auth-failure clearing waits on the Activity feed.
-- [ ] Verify it: `/check verify Status center`
-- [ ] Test it: `/test Status center`
+- [ ] Verify it: `/check verify Status center` (pending the Activity feed; Server/Network sections verified live earlier)
+- [x] Test it: `/test Status center` (health probe logic in `tests/status/probes.test.ts`, part of the 175 test logic suite; screen-level verify still owed)
 - [ ] Review it (fresh model): `/check review Status center`
 - [ ] Document it: `/document Status center`
+
+### 35. AI Bot tab shell · in-progress
+
+The fifth tab shipped as a shell only: static Paused/Paper mode labels and a Bot controls are not available yet message (src/app/(tabs)/ai-bot.tsx, spec [0009](../specs/0009-ai-bot-page.md)). Decision (2026-12-11): keep the placeholder tracked here instead of a new top level feature; no control surface goes live until strategy configuration (#12), the state machine (#13), risk (#16), and emergency stop (#17) exist. The static labels must never read as live server state, per spec 0009 AC-2.
+
+- [x] Ship the placeholder tab shell with honest unavailable copy (spec 0009)
+- [ ] Build the cockpit sections as owning contracts land (#12, #13, #16, #17)

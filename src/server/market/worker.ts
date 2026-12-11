@@ -1,6 +1,7 @@
 import { safeErrorMessage } from '../logging';
 import { parsePumpCreateEvents } from './pump-events';
-import type { MarketRepository } from './repository';
+import type { MarketRepository, TokenCommitEvent } from './repository';
+import type { HolderConcentrationData, TokenRiskData } from './risk-capture';
 import type { RpcSignature, RpcTransaction } from './solana-rpc';
 
 const SIGNATURE_PAGE_SIZE = 1_000;
@@ -14,6 +15,14 @@ export interface MarketRpc {
   getLatestSignature(): Promise<RpcSignature | null>;
   getSignaturesBefore(before: string | null, limit: number): Promise<RpcSignature[]>;
   getTransaction(signature: string): Promise<RpcTransaction | null>;
+  /** Optional mint risk facts capture (spec 0019). Absent on test fakes. */
+  getTokenRiskData?(mint: string): Promise<TokenRiskData | null>;
+  /** Optional holder-concentration capture excluding the vault (spec 0019 follow-up). */
+  getHolderConcentration?(
+    mint: string,
+    bondingCurve: string | null,
+    supplyAtomic: string,
+  ): Promise<HolderConcentrationData | null>;
 }
 
 export interface MarketPollResult {
@@ -136,7 +145,42 @@ export async function pollMarketOnce(
     );
 
     for (const { signature, transaction } of fetched) {
-      const events = transaction.failed ? [] : parsePumpCreateEvents(transaction.logs);
+      const parsedEvents = transaction.failed ? [] : parsePumpCreateEvents(transaction.logs);
+      const events: TokenCommitEvent[] = [];
+      for (const event of parsedEvents) {
+        // Risk capture must never block ingestion (spec 0019 AC2): a failed
+        // or unreadable read commits the token without risk fields and the
+        // backfill script can fill them later.
+        let risk: TokenRiskData | null = null;
+        if (rpc.getTokenRiskData) {
+          try {
+            risk = await rpc.getTokenRiskData(event.mint);
+          } catch (error) {
+            console.error(JSON.stringify({
+              level: 'error',
+              event: 'token.risk_capture_failed',
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+              errorMessage: safeErrorMessage(error),
+            }));
+          }
+        }
+        // Holder concentration needs the captured supply and fails
+        // independently: it never blocks ingestion or the risk fields.
+        let holders: HolderConcentrationData | null = null;
+        if (risk && rpc.getHolderConcentration) {
+          try {
+            holders = await rpc.getHolderConcentration(event.mint, event.bondingCurve, risk.supplyAtomic);
+          } catch (error) {
+            console.error(JSON.stringify({
+              level: 'error',
+              event: 'token.holders_capture_failed',
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+              errorMessage: safeErrorMessage(error),
+            }));
+          }
+        }
+        events.push({ ...event, risk, holders });
+      }
       await repository.commitTransaction(signature, transaction.slot, events);
       tokensDiscovered += events.length;
     }
