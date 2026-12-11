@@ -7,12 +7,14 @@ import { ObsidianSurface } from '@/components/obsidian-card';
 import { ObsidianText } from '@/components/obsidian-text';
 import type { AppPalette } from '@/constants/theme';
 import { useAppearance } from '@/features/settings/appearance-provider';
-import type {
-  HomeAccountPreview,
-  HomeActivityPreview,
-  HomeBotPreview,
-  HomeDashboardSection,
-  HomePositionPreview,
+import {
+  sectionAsOf,
+  sectionData,
+  type HomeAccountPreview,
+  type HomeActivityPreview,
+  type HomeBotPreview,
+  type HomeDashboardSection,
+  type HomePositionPreview,
 } from '@/features/home/dashboard';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
 
@@ -58,15 +60,18 @@ function DashboardSectionFrame({
           {unavailableMessage}
         </ObsidianText>
       ) : null}
-      {status === 'available' && isEmpty ? (
+      {(status === 'available' || status === 'stale') && isEmpty ? (
         <ObsidianText style={styles.message} variant="bodySecondary">
           {emptyMessage}
         </ObsidianText>
       ) : null}
-      {status !== 'loading' && !(status === 'available' && isEmpty) ? children : null}
-      {status === 'available' && asOf ? (
-        <ObsidianText style={styles.timestamp} variant="muted">
-          As of {formatTimestamp(asOf)}
+      {status !== 'loading' && !((status === 'available' || status === 'stale') && isEmpty)
+        ? children
+        : null}
+      {(status === 'available' || status === 'stale') && asOf ? (
+        <ObsidianText accessibilityLiveRegion="polite" style={styles.timestamp} variant="muted">
+          {status === 'stale' ? 'Stale — as of ' : 'As of '}
+          {formatTimestamp(asOf)}
         </ObsidianText>
       ) : null}
     </ObsidianSurface>
@@ -145,16 +150,16 @@ export function HomeAccountSection({
   section: HomeDashboardSection<HomeAccountPreview>;
 }) {
   const styles = usePaletteStyles(createStyles);
-  const account = section.status === 'available' ? section.data : null;
+  const account = sectionData(section);
   const mode =
     account?.mode === 'paper' ? 'Paper' : account?.mode === 'live' ? 'Live' : 'Unavailable';
 
   return (
     <DashboardSectionFrame
-      asOf={section.status === 'available' ? section.asOf : undefined}
+      asOf={sectionAsOf(section)}
       status={section.status}
       title="Account snapshot"
-      unavailableMessage="Account data is not connected. Balances and P&L remain unavailable."
+      unavailableMessage="Account data is unavailable right now. Balances and P&L are never shown as zero when they cannot be loaded."
     >
       <View style={styles.metricList}>
         <MetricRow label="Mode" value={mode} />
@@ -176,11 +181,11 @@ export function HomeAccountSection({
 
 export function HomeBotSection({ section }: { section: HomeDashboardSection<HomeBotPreview> }) {
   const styles = usePaletteStyles(createStyles);
-  const bot = section.status === 'available' ? section.data : null;
+  const bot = sectionData(section);
 
   return (
     <DashboardSectionFrame
-      asOf={section.status === 'available' ? section.asOf : undefined}
+      asOf={sectionAsOf(section)}
       href="/(tabs)/ai-bot"
       status={section.status}
       title="Automation"
@@ -224,21 +229,22 @@ export function HomePositionsSection({
   section: HomeDashboardSection<{ items: HomePositionPreview[] }>;
 }) {
   const styles = usePaletteStyles(createStyles);
-  const isEmpty = section.status === 'available' && section.data.items.length === 0;
+  const data = sectionData(section);
+  const isEmpty = data !== null && data.items.length === 0;
 
   return (
     <DashboardSectionFrame
-      asOf={section.status === 'available' ? section.asOf : undefined}
+      asOf={sectionAsOf(section)}
       emptyMessage="No open positions"
       href="/(tabs)/portfolio"
       isEmpty={isEmpty}
       status={section.status}
       title="Open positions"
-      unavailableMessage="Position data is not connected."
+      unavailableMessage="Position data is unavailable right now."
     >
-      {section.status === 'available' ? (
+      {data ? (
         <View style={styles.previewList}>
-          {section.data.items.map((item) => (
+          {data.items.map((item) => (
             <HomePositionRow item={item} key={item.normalizedMint} />
           ))}
         </View>
@@ -268,21 +274,22 @@ export function HomeActivitySection({
   section: HomeDashboardSection<{ items: HomeActivityPreview[] }>;
 }) {
   const styles = usePaletteStyles(createStyles);
-  const isEmpty = section.status === 'available' && section.data.items.length === 0;
+  const data = sectionData(section);
+  const isEmpty = data !== null && data.items.length === 0;
 
   return (
     <DashboardSectionFrame
-      asOf={section.status === 'available' ? section.asOf : undefined}
+      asOf={sectionAsOf(section)}
       emptyMessage="No recent activity"
       href="/(tabs)/ai-bot"
       isEmpty={isEmpty}
       status={section.status}
       title="Recent activity"
-      unavailableMessage="Signal and execution activity are not connected."
+      unavailableMessage="Recent activity is unavailable right now."
     >
-      {section.status === 'available' ? (
+      {data ? (
         <View style={styles.previewList}>
-          {section.data.items.map((item) => (
+          {data.items.map((item) => (
             <HomeActivityRow item={item} key={item.eventId} />
           ))}
         </View>

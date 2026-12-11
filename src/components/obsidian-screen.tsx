@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -10,7 +10,13 @@ import {
 } from '@/constants/theme';
 import { useAppearance } from '@/features/settings/appearance-provider';
 
-export function ObsidianScreen({ children }: PropsWithChildren) {
+type ObsidianScreenProps = PropsWithChildren<{
+  /** Pull-to-refresh wiring; omit both to keep the plain scroll screen. */
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}>;
+
+export function ObsidianScreen({ children, refreshing = false, onRefresh }: ObsidianScreenProps) {
   const { palette } = useAppearance();
   const { bottom } = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(palette, bottom), [palette, bottom]);
@@ -19,6 +25,16 @@ export function ObsidianScreen({ children }: PropsWithChildren) {
     <ScrollView
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            colors={[palette.colors.accent]}
+            onRefresh={onRefresh}
+            refreshing={refreshing}
+            tintColor={palette.colors.accent}
+          />
+        ) : undefined
+      }
       style={styles.screen}
     >
       <View style={styles.inner}>{children}</View>

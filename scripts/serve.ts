@@ -6,6 +6,7 @@ import { createRequestHandler } from 'expo-server/adapter/http';
 import { readServerConfig } from '../src/server/config';
 import { safeErrorMessage } from '../src/server/logging';
 import { closeDatabase, getDatabase } from '../src/server/database/client';
+import { runLiveSyncWorker } from '../src/server/live/worker';
 import { createMarketRepository } from '../src/server/market/repository';
 import { SolanaRpcClient } from '../src/server/market/solana-rpc';
 import { runMarketWorker } from '../src/server/market/worker';
@@ -45,8 +46,8 @@ function applyDevCors(
   response.setHeader('Access-Control-Allow-Origin', origin);
   response.setHeader('Vary', 'Origin');
   if (request.method === 'OPTIONS') {
-    response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    response.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
     response.setHeader('Access-Control-Max-Age', '86400');
     response.writeHead(204);
     response.end();
@@ -126,7 +127,18 @@ function serveStaticClient(
   if (request.method === 'HEAD') {
     response.end();
   } else {
-    createReadStream(filePath).pipe(response);
+    const stream = createReadStream(filePath);
+    // A file removed between stat and open (redeploy mid-request)
+    // must not crash the process: log and drop this response only.
+    stream.on('error', (error) => {
+      console.error(JSON.stringify({
+        level: 'error',
+        event: 'server.static.stream.failed',
+        message: safeErrorMessage(error),
+      }));
+      response.destroy();
+    });
+    stream.pipe(response);
   }
   return true;
 }
@@ -160,6 +172,7 @@ const worker = runMarketWorker(
   config.MARKET_POLL_INTERVAL_MS,
   abortController.signal,
 );
+const liveSyncWorker = runLiveSyncWorker(rpc, db, abortController.signal);
 
 server.listen(config.PORT, '0.0.0.0', () => {
   console.info(JSON.stringify({
@@ -180,6 +193,7 @@ async function shutdown(signal: string): Promise<void> {
     server.close((error) => error ? reject(error) : resolve());
   });
   await worker;
+  await liveSyncWorker;
   await closeDatabase();
 }
 

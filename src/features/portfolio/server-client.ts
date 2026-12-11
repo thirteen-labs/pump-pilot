@@ -1,14 +1,23 @@
-import { ApiError, isOfflineError, requestJson, requestJsonCommand } from '../../services/data-api';
+import { ApiError, isOfflineError, requestJson, requestJsonCommand, requestNoContent } from '../../services/data-api';
 import { formatRetryAfter, NETWORK_COPY } from '../auth/client';
 
 import {
+  LiveHistoryPageSchema,
+  LivePositionsPageSchema,
+  LiveSyncResultSchema,
   PaperAccountSchema,
+  PaperCashPageSchema,
   PaperCashResultSchema,
   PaperOrderPageSchema,
   PaperOrderResultSchema,
   paperIdempotencyKeySchema,
+  type LiveHistoryPage,
+  type LivePositionsPage,
+  type LiveSyncResult,
   type PaperAccount,
   type PaperCashCreate,
+  type PaperCashMovement,
+  type PaperCashPage,
   type PaperCashResult,
   type PaperOrderCreate,
   type PaperOrderPage,
@@ -54,6 +63,51 @@ export async function fetchServerPaperOrders(
   );
 }
 
+export async function fetchServerPaperCash(
+  accessToken: string,
+  options: { limit?: number; cursor?: string } = {},
+): Promise<PaperCashPage> {
+  const params = new URLSearchParams();
+  params.set('limit', String(options.limit ?? 25));
+  if (options.cursor) params.set('cursor', options.cursor);
+  return requestJson(
+    `/api/paper/cash?${params.toString()}`,
+    PaperCashPageSchema,
+    undefined,
+    bearerHeaders(accessToken),
+  );
+}
+
+/** Flatten accumulated order pages, dropping any id repeated across a page boundary. */
+export function flattenOrderPages(pages: PaperOrderPage[]): PaperOrderResult[] {
+  const seen = new Set<string>();
+  const orders: PaperOrderResult[] = [];
+  for (const page of pages) {
+    for (const order of page.orders) {
+      if (!seen.has(order.id)) {
+        seen.add(order.id);
+        orders.push(order);
+      }
+    }
+  }
+  return orders;
+}
+
+/** Flatten accumulated cash pages, deduped by idempotency key. */
+export function flattenCashPages(pages: PaperCashPage[]): PaperCashMovement[] {
+  const seen = new Set<string>();
+  const movements: PaperCashMovement[] = [];
+  for (const page of pages) {
+    for (const movement of page.movements) {
+      if (!seen.has(movement.idempotencyKey)) {
+        seen.add(movement.idempotencyKey);
+        movements.push(movement);
+      }
+    }
+  }
+  return movements;
+}
+
 export async function createServerPaperOrder(
   accessToken: string,
   input: PaperOrderCreate,
@@ -77,10 +131,132 @@ export async function moveServerPaperCash(
 }
 
 /**
+ * Live (read-only wallet tracking, spec 0006) client. Mutations are
+ * single-attempt commands; setting the same address or requesting a
+ * sync while one is active is idempotent server-side, so a retry is
+ * safe without an idempotency key.
+ */
+export async function fetchLivePositions(
+  accessToken: string,
+  options: { limit?: number; cursor?: string } = {},
+): Promise<LivePositionsPage> {
+  const params = new URLSearchParams();
+  params.set('limit', String(options.limit ?? 25));
+  if (options.cursor) params.set('cursor', options.cursor);
+  return requestJson(
+    `/api/portfolios/live?${params.toString()}`,
+    LivePositionsPageSchema,
+    undefined,
+    bearerHeaders(accessToken),
+  );
+}
+
+export async function fetchLiveHistory(
+  accessToken: string,
+  options: { limit?: number; cursor?: string; assetMint?: string } = {},
+): Promise<LiveHistoryPage> {
+  const params = new URLSearchParams();
+  params.set('limit', String(options.limit ?? 25));
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.assetMint) params.set('assetMint', options.assetMint);
+  return requestJson(
+    `/api/portfolios/live/history?${params.toString()}`,
+    LiveHistoryPageSchema,
+    undefined,
+    bearerHeaders(accessToken),
+  );
+}
+
+export async function setLiveWallet(
+  accessToken: string,
+  walletAddress: string,
+): Promise<LiveSyncResult> {
+  return requestJsonCommand('/api/portfolios/live/wallet', LiveSyncResultSchema, {
+    method: 'PUT',
+    body: { walletAddress },
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+export async function requestLiveSync(accessToken: string): Promise<LiveSyncResult> {
+  return requestJsonCommand('/api/portfolios/live/sync', LiveSyncResultSchema, {
+    method: 'POST',
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+export async function deleteLivePortfolio(accessToken: string): Promise<void> {
+  return requestNoContent('/api/portfolios/live', {
+    method: 'DELETE',
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+/** Flatten accumulated Live position pages, deduped by normalized mint. */
+export function flattenLivePositions(pages: LivePositionsPage[]) {
+  const seen = new Set<string>();
+  const positions: LivePositionsPage['positions'] = [];
+  for (const page of pages) {
+    for (const position of page.positions) {
+      if (!seen.has(position.normalizedMint)) {
+        seen.add(position.normalizedMint);
+        positions.push(position);
+      }
+    }
+  }
+  return positions;
+}
+
+/** Flatten accumulated Live history pages, deduped by entry id. */
+export function flattenLiveHistory(pages: LiveHistoryPage[]) {
+  const seen = new Set<string>();
+  const activity: LiveHistoryPage['activity'] = [];
+  for (const page of pages) {
+    for (const item of page.activity) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        activity.push(item);
+      }
+    }
+  }
+  return activity;
+}
+
+const LIVE_UNAVAILABLE_COPY = 'Live wallet tracking is temporarily unavailable. Please try again.';
+
+/** Maps Live route failures to display copy (mirrors paperApiErrorMessage). */
+export function liveApiErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'SESSION_INVALID' || error.status === 401) {
+      return SESSION_EXPIRED_COPY;
+    }
+    if (error.code === 'RATE_LIMITED' || error.code === 'SYNC_RATE_LIMITED') {
+      return `Too many Live requests. Try again in ${formatRetryAfter(error.retryAfterSeconds ?? 60)}.`;
+    }
+    if (isOfflineError(error)) return NETWORK_COPY;
+    switch (error.code) {
+      case 'LIVE_UNAVAILABLE':
+      case 'LIVE_PRICE_UNAVAILABLE':
+      case 'PORTFOLIO_UNAVAILABLE':
+        return LIVE_UNAVAILABLE_COPY;
+      default:
+        break;
+    }
+    if (error.status >= 400 && error.status < 500) return error.message;
+    return LIVE_UNAVAILABLE_COPY;
+  }
+  return LIVE_UNAVAILABLE_COPY;
+}
+
+/**
  * Client-generated idempotency key for one paper order or cash move.
- * The screen keeps the key with the quoted/confirmed intent and reuses
- * it on retry, so an ambiguous network failure can never double-fill:
- * the server returns the original result for an identical retry.
+ * The screen keeps the key pinned to its intent and reuses it on a
+ * direct retry, so a retry after an ambiguous failure returns the
+ * original server result instead of placing a second order. The key
+ * alone does not protect an edited retry: minting a fresh key while
+ * the first outcome is unknown can double-fill, so callers lock the
+ * intent (see the outcome-unknown state in paper-preview) until the
+ * server outcome is resolved.
  */
 export function createPaperIdempotencyKey(
   prefix: 'order' | 'cash',
@@ -96,24 +272,35 @@ export function createPaperIdempotencyKey(
 }
 
 /**
- * Keeps one cash idempotency key per exact (direction, amount) intent.
- * Retrying the same submit reuses the key (server answers duplicate);
- * changing the amount or direction mints a fresh key. Cleared after a
- * confirmed success so the next deposit is a new intent.
+ * Keeps one cash idempotency key per exact (direction, amount) intent
+ * for the session. Retrying the same submit reuses its key (the server
+ * answers duplicate), and revisiting an intent after other moves still
+ * reuses the original key, so an ambiguous failure followed by edits
+ * cannot double-move cash. Cleared per intent after a confirmed
+ * success so the next identical move is a new intent. The map is
+ * capped so a long session cannot grow it without bound.
  */
 export class PaperCashKeyStore {
-  private current: { fingerprint: string; key: string } | null = null;
+  private static readonly MAX_ENTRIES = 50;
+
+  private readonly keys = new Map<string, string>();
 
   keyFor(direction: 'deposit' | 'withdraw', amountLamports: string): string {
     const fingerprint = `${direction}:${amountLamports}`;
-    if (this.current?.fingerprint !== fingerprint) {
-      this.current = { fingerprint, key: createPaperIdempotencyKey('cash') };
+    const existing = this.keys.get(fingerprint);
+    if (existing) return existing;
+    const key = createPaperIdempotencyKey('cash');
+    this.keys.set(fingerprint, key);
+    while (this.keys.size > PaperCashKeyStore.MAX_ENTRIES) {
+      const oldest = this.keys.keys().next().value;
+      if (oldest === undefined) break;
+      this.keys.delete(oldest);
     }
-    return this.current.key;
+    return key;
   }
 
-  clear(): void {
-    this.current = null;
+  clear(direction: 'deposit' | 'withdraw', amountLamports: string): void {
+    this.keys.delete(`${direction}:${amountLamports}`);
   }
 }
 
@@ -149,4 +336,22 @@ export function paperApiErrorMessage(error: unknown): string {
     return PAPER_UNAVAILABLE_COPY;
   }
   return PAPER_UNAVAILABLE_COPY;
+}
+
+/**
+ * True when a paper mutation failure leaves the server outcome
+ * unknown: the reply never arrived (network error, timeout, abort —
+ * all status 0 in our ApiError shape) or arrived unusable
+ * (INVALID_RESPONSE). The request may already have committed, so
+ * callers must show an outcome-unknown state and keep the original
+ * idempotency key pinned instead of minting a fresh one. A received
+ * error response (4xx or a coded 5xx) is a definite outcome: the
+ * server transaction did not commit.
+ */
+export function isAmbiguousPaperError(error: unknown): boolean {
+  if (error instanceof Error && error.name === 'AbortError') return true;
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || error.code === 'INVALID_RESPONSE')
+  );
 }

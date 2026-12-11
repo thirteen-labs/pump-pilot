@@ -15,9 +15,10 @@ describe('portfolio mode shell', () => {
     );
   });
 
-  it('keeps live locked until authentication and never signs transactions', () => {
-    expect(PORTFOLIO_MODE_COPY.live.lockedDescription).toContain('authentication');
+  it('keeps live signed-out copy honest and never signs transactions', () => {
+    expect(PORTFOLIO_MODE_COPY.live.lockedDescription).toContain('Sign in');
     expect(PORTFOLIO_MODE_COPY.live.lockedDescription).toContain('never signs');
+    expect(PORTFOLIO_MODE_COPY.live.connectionLabel).toContain('Read-only');
   });
 
   it('reports paper values as unknown instead of inventing balances', () => {

@@ -34,7 +34,7 @@ export class ApiError extends Error {
 }
 
 export type JsonRequestOptions = {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -252,7 +252,7 @@ export async function requestJson<T>(
 export async function requestJsonCommand<T>(
   path: string,
   schema: z.ZodType<T>,
-  options: Omit<JsonRequestOptions, 'method'> & { method: 'POST' | 'DELETE' },
+  options: Omit<JsonRequestOptions, 'method'> & { method: 'POST' | 'PUT' | 'DELETE' },
 ): Promise<T> {
   return performRequest(getApiUrl(path), schema, options);
 }

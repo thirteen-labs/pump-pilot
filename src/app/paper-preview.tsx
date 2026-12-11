@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { CandlestickChart } from 'iconoir-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ObsidianActionLink } from '@/components/obsidian-action-link';
@@ -24,7 +24,11 @@ import {
   type PaperFillSide,
 } from '@/features/portfolio/paper-ledger';
 import { usePaperAccount } from '@/features/portfolio/use-paper-account';
-import { createPaperIdempotencyKey, paperApiErrorMessage } from '@/features/portfolio/server-client';
+import {
+  createPaperIdempotencyKey,
+  isAmbiguousPaperError,
+  paperApiErrorMessage,
+} from '@/features/portfolio/server-client';
 import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
 import { formatSolAmount, parseSolToLamports } from '@/features/portfolio/wallet';
 import { useAppearance } from '@/features/settings/appearance-provider';
@@ -48,6 +52,9 @@ type PaperQuote = {
   tokenDecimals: number;
   spotSolPerToken: string;
   observedAt: string;
+  /** Client deadline (ms epoch) anchored when the quote was created
+   * from a freshly refetched price, not when the price was cached. */
+  expiresAt: number;
 };
 
 export default function PaperPreviewScreen() {
@@ -79,7 +86,35 @@ export default function PaperPreviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<PaperQuote | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  // True after a server confirm whose reply never arrived: the order
+  // may already be recorded. The quote and its key stay pinned and
+  // editing is locked until a retry with the same key resolves it, so
+  // an edit cannot mint a fresh key and place a second order.
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Ticking clock so quote expiry shows and Confirm disables itself
+  // when the window lapses, without waiting for a tap.
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // A quote is worded for one execution venue. If the sign-in state
+  // flips between Preview and Confirm, discard it instead of silently
+  // confirming the other venue's terms. Adjusting state during render
+  // (the React-recommended pattern for derived-state resets) avoids
+  // an effect cascade.
+  const [prevServerMode, setPrevServerMode] = useState(serverMode);
+  if (serverMode !== prevServerMode) {
+    setPrevServerMode(serverMode);
+    setQuote(null);
+    setError(null);
+    setResult(null);
+    setOutcomeUnknown(false);
+  }
 
   if (mint.length === 0) {
     return (
@@ -134,6 +169,9 @@ export default function PaperPreviewScreen() {
   if (!tokenQuery.data) return null;
   const token = tokenQuery.data;
   const price = priceQuery.data;
+  const quoteExpired = quote !== null && nowMs > quote.expiresAt;
+  const quoteSecondsLeft = quote ? Math.max(0, Math.ceil((quote.expiresAt - nowMs) / 1000)) : 0;
+  const confirmDisabled = isSubmitting || (quoteExpired && !outcomeUnknown);
 
   const position = serverMode
     ? serverPaper.account?.positions.find((p) => p.mint === token.mint)
@@ -150,6 +188,9 @@ export default function PaperPreviewScreen() {
     : 'Your server paper account is still loading. Try again in a moment.';
 
   const selectSide = (next: PaperFillSide) => {
+    // While the outcome is unknown the intent is locked: editing here
+    // would discard the pinned key and could place a second order.
+    if (outcomeUnknown) return;
     setSide(next);
     setError(null);
     setQuote(null);
@@ -157,100 +198,132 @@ export default function PaperPreviewScreen() {
   };
 
   const changeAmount = (value: string) => {
+    if (outcomeUnknown) return;
     setAmount(value);
     setError(null);
     setQuote(null);
     setResult(null);
   };
 
-  const previewOrder = () => {
+  const previewOrder = async () => {
+    // While the outcome is unknown, minting a fresh quote would mint a
+    // fresh key and could double-fill. The pinned quote must be
+    // retried first.
+    if (outcomeUnknown) return;
     if (!side) {
       setError('Select Buy or Sell first.');
       return;
     }
-    if (!price || price.status !== 'fresh' || !price.spotSolPerToken || price.tokenDecimals === null) {
-      setError(
-        price?.status === 'completed'
-          ? 'This token has graduated from its bonding curve, so no bonding-curve paper quote exists. No order was placed.'
-          : priceQuery.error
-            ? `The spot price could not be loaded. ${priceQuery.error.message}`
-            : 'No spot price is available for this token yet, so no quote can be generated.',
-      );
-      return;
-    }
-
-    if (side === 'buy') {
-      const parsed = parseSolToLamports(amount);
-      if (!parsed.ok) {
-        setError(parsed.error);
-        return;
-      }
-      const balance = serverMode
-        ? serverPaper.account
-          ? BigInt(serverPaper.account.cashLamports)
-          : null
-        : BigInt(paperAccount.wallet.balanceLamports);
-      if (balance === null) {
-        setError(serverAccountUnavailableText);
-        return;
-      }
-      if (parsed.lamports > balance) {
-        setError(`Insufficient paper balance. Available ${formatSolAmount(balance)}.`);
-        return;
-      }
-      const estimated = estimateTokenAtomicForSol(price, parsed.lamports);
-      if (estimated === null || estimated <= 0n) {
-        setError('The estimated output is too small to quote. No order was placed.');
-        return;
-      }
-      setQuote({
-        idempotencyKey: createPaperIdempotencyKey('order'),
-        side,
-        inputAtomic: parsed.lamports,
-        estimatedAtomic: estimated,
-        tokenDecimals: price.tokenDecimals,
-        spotSolPerToken: price.spotSolPerToken,
-        observedAt: price.observedAt,
-      });
-    } else {
-      const parsed = parseTokenAmount(amount, price.tokenDecimals);
-      if (!parsed.ok) {
-        setError(parsed.error);
-        return;
-      }
-      if (serverMode && !serverPaper.account) {
-        setError(serverAccountUnavailableText);
-        return;
-      }
-      if (parsed.atomic > heldAtomic) {
+    setIsPreviewing(true);
+    try {
+      // Refetch the spot price now so the quote is never born nearly
+      // expired from a cached observation, and anchor the expiry
+      // window to this fresh read.
+      const refetched = await priceQuery.refetch();
+      if (refetched.error) {
         setError(
-          `Insufficient paper position. Available ${formatAtomicAmount(heldAtomic, price.tokenDecimals)} ${token.symbol}.`,
+          `The spot price could not be loaded. ${refetched.error.message}. No order was placed.`,
         );
         return;
       }
-      const estimated = estimateSolForTokenAtomic(price, parsed.atomic);
-      if (estimated === null || estimated <= 0n) {
-        setError('The estimated output is too small to quote. No order was placed.');
+      const freshPrice = refetched.data;
+      if (
+        !freshPrice ||
+        freshPrice.status !== 'fresh' ||
+        !freshPrice.spotSolPerToken ||
+        freshPrice.tokenDecimals === null
+      ) {
+        setError(
+          freshPrice?.status === 'completed'
+            ? 'This token has graduated from its bonding curve, so no bonding-curve paper quote exists. No order was placed.'
+            : 'No spot price is available for this token yet, so no quote can be generated.',
+        );
         return;
       }
-      setQuote({
-        idempotencyKey: createPaperIdempotencyKey('order'),
-        side,
-        inputAtomic: parsed.atomic,
-        estimatedAtomic: estimated,
-        tokenDecimals: price.tokenDecimals,
-        spotSolPerToken: price.spotSolPerToken,
-        observedAt: price.observedAt,
-      });
+      const expiresAt = Date.now() + QUOTE_TTL_MS;
+
+      if (side === 'buy') {
+        const parsed = parseSolToLamports(amount);
+        if (!parsed.ok) {
+          setError(parsed.error);
+          return;
+        }
+        const balance = serverMode
+          ? serverPaper.account
+            ? BigInt(serverPaper.account.cashLamports)
+            : null
+          : BigInt(paperAccount.wallet.balanceLamports);
+        if (balance === null) {
+          setError(serverAccountUnavailableText);
+          return;
+        }
+        if (parsed.lamports > balance) {
+          setError(`Insufficient paper balance. Available ${formatSolAmount(balance)}.`);
+          return;
+        }
+        const estimated = estimateTokenAtomicForSol(freshPrice, parsed.lamports);
+        if (estimated === null || estimated <= 0n) {
+          setError('The estimated output is too small to quote. No order was placed.');
+          return;
+        }
+        setQuote({
+          idempotencyKey: createPaperIdempotencyKey('order'),
+          side,
+          inputAtomic: parsed.lamports,
+          estimatedAtomic: estimated,
+          tokenDecimals: freshPrice.tokenDecimals,
+          spotSolPerToken: freshPrice.spotSolPerToken,
+          observedAt: freshPrice.observedAt,
+          expiresAt,
+        });
+      } else {
+        const parsed = parseTokenAmount(amount, freshPrice.tokenDecimals);
+        if (!parsed.ok) {
+          setError(parsed.error);
+          return;
+        }
+        if (serverMode && !serverPaper.account) {
+          setError(serverAccountUnavailableText);
+          return;
+        }
+        if (parsed.atomic > heldAtomic) {
+          setError(
+            `Insufficient paper position. Available ${formatAtomicAmount(heldAtomic, freshPrice.tokenDecimals)} ${token.symbol}.`,
+          );
+          return;
+        }
+        const estimated = estimateSolForTokenAtomic(freshPrice, parsed.atomic);
+        if (estimated === null || estimated <= 0n) {
+          setError('The estimated output is too small to quote. No order was placed.');
+          return;
+        }
+        setQuote({
+          idempotencyKey: createPaperIdempotencyKey('order'),
+          side,
+          inputAtomic: parsed.atomic,
+          estimatedAtomic: estimated,
+          tokenDecimals: freshPrice.tokenDecimals,
+          spotSolPerToken: freshPrice.spotSolPerToken,
+          observedAt: freshPrice.observedAt,
+          expiresAt,
+        });
+      }
+      setError(null);
+      setResult(null);
+      setNowMs(Date.now());
+    } finally {
+      setIsPreviewing(false);
     }
-    setError(null);
-    setResult(null);
   };
 
   const confirmOrder = async () => {
     if (!quote || isSubmitting) return;
 
-    if (Date.now() - Date.parse(quote.observedAt) > QUOTE_TTL_MS) {
+    // An expired quote cannot be confirmed (the button disables
+    // itself too). Exception: while the outcome is unknown the pinned
+    // key must stay retryable, because the server dedupes by key
+    // before re-pricing — a retry returns the original fill.
+    if (!outcomeUnknown && Date.now() > quote.expiresAt) {
       setQuote(null);
       setError('This quote has expired. Preview the order again to get a fresh quote.');
       return;
@@ -262,8 +335,11 @@ export default function PaperPreviewScreen() {
       if (serverMode) {
         // The server re-reads the spot price and reports the actual
         // fill, so the result copy uses the response values, not the
-        // quote estimate. On failure the quote (and its idempotency
-        // key) is kept: retrying is safe, editing discards both.
+        // quote estimate. On a definite failure the quote (and its
+        // idempotency key) is kept for a safe retry, and editing
+        // discards both. On an ambiguous failure (the reply never
+        // arrived) the outcome-unknown state locks editing until a
+        // retry with the same key resolves it.
         try {
           const order = await serverPaper.placeOrder({
             idempotencyKey: quote.idempotencyKey,
@@ -282,8 +358,15 @@ export default function PaperPreviewScreen() {
           setQuote(null);
           setAmount('');
           setSide(null);
+          setOutcomeUnknown(false);
         } catch (orderError) {
-          setError(paperApiErrorMessage(orderError));
+          if (isAmbiguousPaperError(orderError)) {
+            setOutcomeUnknown(true);
+            setError(null);
+          } else {
+            setOutcomeUnknown(false);
+            setError(paperApiErrorMessage(orderError));
+          }
         }
         return;
       }
@@ -374,13 +457,16 @@ export default function PaperPreviewScreen() {
               <Pressable
                 accessibilityLabel={option === 'buy' ? 'Buy' : 'Sell'}
                 accessibilityRole="radio"
+                accessibilityState={{ disabled: outcomeUnknown }}
                 aria-checked={selected}
+                disabled={outcomeUnknown}
                 key={option}
                 onPress={() => selectSide(option)}
                 style={({ pressed }) => [
                   styles.sideOption,
                   selected && styles.sideOptionSelected,
                   pressed && styles.sideOptionPressed,
+                  outcomeUnknown && styles.disabledButton,
                 ]}
               >
                 <ObsidianText variant="label">
@@ -401,6 +487,7 @@ export default function PaperPreviewScreen() {
                 accessibilityLabel={side === 'buy' ? 'Buy amount in SOL' : 'Sell amount in tokens'}
                 autoCapitalize="none"
                 autoCorrect={false}
+                editable={!outcomeUnknown}
                 keyboardType="decimal-pad"
                 onChangeText={changeAmount}
                 placeholder="0.0"
@@ -432,11 +519,17 @@ export default function PaperPreviewScreen() {
         <Pressable
           accessibilityLabel="Preview order"
           accessibilityRole="button"
-          onPress={previewOrder}
-          style={({ pressed }) => [styles.previewButton, pressed && styles.previewButtonPressed]}
+          accessibilityState={{ disabled: isPreviewing || outcomeUnknown }}
+          disabled={isPreviewing || outcomeUnknown}
+          onPress={() => void previewOrder()}
+          style={({ pressed }) => [
+            styles.previewButton,
+            pressed && styles.previewButtonPressed,
+            (isPreviewing || outcomeUnknown) && styles.disabledButton,
+          ]}
         >
           <ObsidianText style={styles.previewButtonLabel} variant="label">
-            Preview order
+            {isPreviewing ? 'Refreshing price…' : 'Preview order'}
           </ObsidianText>
         </Pressable>
       </ObsidianSurface>
@@ -456,22 +549,42 @@ export default function PaperPreviewScreen() {
             {serverMode
               ? 'Server model: the server re-reads the spot price when you confirm and executes at that price with a zero swap fee.'
               : 'Paper model: executes at this spot estimate with no swap fee configured.'}{' '}
-            Editing the amount or side discards this quote.
+            {outcomeUnknown
+              ? 'Your amount and side stay locked until this outcome is resolved.'
+              : 'Editing the amount or side discards this quote.'}
           </ObsidianText>
+          <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+            {quoteExpired && !outcomeUnknown
+              ? 'This quote has expired. Preview the order again to get a fresh quote.'
+              : `Quote expires at ${formatExpiryTime(quote.expiresAt)} (${quoteSecondsLeft} seconds left).`}
+          </ObsidianText>
+          {outcomeUnknown ? (
+            <ObsidianText accessibilityLiveRegion="polite" style={styles.errorText} variant="supporting">
+              Outcome unknown: the server may already have recorded this order. Do not edit the
+              amount or side. Tap Retry confirm below to check safely with the same reference. It
+              will not place a second order.
+            </ObsidianText>
+          ) : null}
           <Pressable
             accessibilityLabel="Confirm paper order"
             accessibilityRole="button"
-            accessibilityState={{ disabled: isSubmitting }}
-            disabled={isSubmitting}
+            accessibilityState={{ disabled: confirmDisabled }}
+            disabled={confirmDisabled}
             onPress={() => void confirmOrder()}
             style={({ pressed }) => [
               styles.previewButton,
               pressed && styles.previewButtonPressed,
-              isSubmitting && styles.disabledButton,
+              confirmDisabled && styles.disabledButton,
             ]}
           >
             <ObsidianText style={styles.previewButtonLabel} variant="label">
-              {isSubmitting ? 'Confirming…' : 'Confirm paper order'}
+              {isSubmitting
+                ? 'Confirming…'
+                : outcomeUnknown
+                  ? 'Retry confirm safely'
+                  : quoteExpired
+                    ? 'Quote expired'
+                    : 'Confirm paper order'}
             </ObsidianText>
           </Pressable>
         </ObsidianSurface>
@@ -495,6 +608,10 @@ function formatQuoteTime(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return 'an unknown time';
   return date.toLocaleTimeString();
+}
+
+function formatExpiryTime(expiresAtMs: number): string {
+  return new Date(expiresAtMs).toLocaleTimeString();
 }
 
 function createStyles(palette: AppPalette) {

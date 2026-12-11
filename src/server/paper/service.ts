@@ -10,11 +10,13 @@ import {
 } from '../../features/market/price';
 import {
   PaperAccountSchema,
+  PaperCashPageSchema,
   PaperCashResultSchema,
   PaperOrderPageSchema,
   PaperOrderResultSchema,
   type PaperAccount,
   type PaperCashCreate,
+  type PaperCashPage,
   type PaperCashResult,
   type PaperOrderCreate,
   type PaperOrderPage,
@@ -125,6 +127,34 @@ function decodeOrderCursor(cursor: string): OrderCursor {
 }
 
 function encodeOrderCursor(row: PaperOrderRow): string {
+  return Buffer.from(
+    JSON.stringify({ occurredAt: row.occurredAt.toISOString(), id: row.id }),
+  ).toString('base64url');
+}
+
+interface CashCursor {
+  occurredAt: Date;
+  id: string;
+}
+
+const CASH_CURSOR_MESSAGE = 'The cash page cursor is invalid.';
+
+function decodeCashCursor(cursor: string): CashCursor {
+  try {
+    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      occurredAt?: unknown;
+      id?: unknown;
+    };
+    const occurredAt = typeof value.occurredAt === 'string' ? new Date(value.occurredAt) : null;
+    if (!occurredAt || !Number.isFinite(occurredAt.getTime())) throw new Error('bad occurredAt');
+    if (typeof value.id !== 'string' || !UUID_PATTERN.test(value.id)) throw new Error('bad id');
+    return { occurredAt, id: value.id };
+  } catch {
+    throw new PaperServiceError(400, 'INVALID_CURSOR', CASH_CURSOR_MESSAGE);
+  }
+}
+
+function encodeCashCursor(row: { occurredAt: Date; id: string }): string {
   return Buffer.from(
     JSON.stringify({ occurredAt: row.occurredAt.toISOString(), id: row.id }),
   ).toString('base64url');
@@ -259,6 +289,57 @@ export function createPaperService({ db, readSpotPrice }: PaperServiceDeps) {
     return PaperOrderPageSchema.parse({
       orders: page.map((row) => toOrderResult(row, false)),
       nextCursor: rows.length > options.limit && last ? encodeOrderCursor(last) : null,
+    });
+  }
+
+  /**
+   * Paginated paper cash history (deposits/withdrawals), newest first.
+   * Reads the single ledger entry per cash move; `amountLamports` is the
+   * positive moved amount and direction comes from the activity type.
+   */
+  async function listCashMovements(
+    userId: string,
+    options: { limit: number; cursor?: string },
+  ): Promise<PaperCashPage> {
+    const portfolioId = await ensurePaperPortfolio(userId);
+    const cursor = options.cursor ? decodeCashCursor(options.cursor) : undefined;
+    const base = and(
+      eq(portfolioLedgerEntries.portfolioId, portfolioId),
+      eq(portfolioLedgerEntries.sourceKind, 'paper_cash'),
+      eq(portfolioLedgerEntries.entryIndex, 0),
+    );
+    const conditions = cursor
+      ? and(
+          base,
+          or(
+            lt(portfolioLedgerEntries.occurredAt, cursor.occurredAt),
+            and(
+              eq(portfolioLedgerEntries.occurredAt, cursor.occurredAt),
+              lt(portfolioLedgerEntries.id, cursor.id),
+            ),
+          ),
+        )
+      : base;
+
+    const rows = await db
+      .select()
+      .from(portfolioLedgerEntries)
+      .where(conditions)
+      .orderBy(desc(portfolioLedgerEntries.occurredAt), desc(portfolioLedgerEntries.id))
+      .limit(options.limit + 1);
+
+    const page = rows.slice(0, options.limit);
+    const last = page.at(-1);
+    return PaperCashPageSchema.parse({
+      movements: page.map((row) => ({
+        idempotencyKey: row.sourceKey,
+        direction: row.activityType === 'cash_withdrawal' ? 'withdraw' : 'deposit',
+        amountLamports: BigInt(row.quantityDeltaAtomic) < 0n
+          ? (-BigInt(row.quantityDeltaAtomic)).toString()
+          : row.quantityDeltaAtomic,
+        occurredAt: row.occurredAt.toISOString(),
+      })),
+      nextCursor: rows.length > options.limit && last ? encodeCashCursor(last) : null,
     });
   }
 
@@ -555,7 +636,7 @@ export function createPaperService({ db, readSpotPrice }: PaperServiceDeps) {
     return outcome!;
   }
 
-  return { getAccount, listOrders, createOrder, moveCash };
+  return { getAccount, listOrders, listCashMovements, createOrder, moveCash };
 }
 
 export type PaperService = ReturnType<typeof createPaperService>;

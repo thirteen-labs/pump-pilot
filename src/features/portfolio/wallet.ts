@@ -98,6 +98,65 @@ export function formatSolAmount(lamports: bigint | string): string {
   return `${formatLamportsToSol(lamports)} SOL`;
 }
 
+/**
+ * Solana public-key validation for the read-only Live wallet import
+ * (spec 0006): the input must be a base58 string decoding to exactly 32
+ * bytes. This validates shape only — a public address is public
+ * information and ownership is never verified or signed for.
+ */
+const BASE58_VALUES = new Map(
+  [...'123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'].map((char, index) => [
+    char,
+    index,
+  ]),
+);
+
+export type PublicKeyParseResult =
+  | { ok: true; address: string }
+  | { ok: false; error: string };
+
+export function parseSolanaPublicKey(input: string): PublicKeyParseResult {
+  const invalid = {
+    ok: false as const,
+    error: 'That is not a valid Solana wallet address. Paste the full public address.',
+  };
+  const value = input.trim();
+  if (value.length < 32 || value.length > 44) return invalid;
+
+  let leadingZeroBytes = 0;
+  while (leadingZeroBytes < value.length && value[leadingZeroBytes] === '1') {
+    leadingZeroBytes += 1;
+  }
+
+  const decoded: number[] = [];
+  for (const char of value) {
+    const digit = BASE58_VALUES.get(char);
+    if (digit === undefined) return invalid;
+    let carry = digit;
+    for (let index = decoded.length - 1; index >= 0; index -= 1) {
+      carry += 58 * decoded[index]!;
+      decoded[index] = carry % 256;
+      carry = Math.floor(carry / 256);
+    }
+    while (carry > 0) {
+      decoded.unshift(carry % 256);
+      carry = Math.floor(carry / 256);
+    }
+  }
+
+  if (leadingZeroBytes + decoded.length !== 32) return invalid;
+  return { ok: true, address: value };
+}
+
+export function isSolanaPublicKey(input: string): boolean {
+  return parseSolanaPublicKey(input).ok;
+}
+
+/** Short display form for addresses and mints: `Abcd…wxyz`. */
+export function shortAddressLabel(address: string): string {
+  return address.length > 10 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
+}
+
 export type ApplyWalletResult =
   | { ok: true; wallet: PaperWallet }
   | { ok: false; error: string };

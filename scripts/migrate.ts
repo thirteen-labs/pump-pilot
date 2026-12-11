@@ -28,6 +28,7 @@ async function main() {
       '0004_token_risk_capture.sql',
       '0005_paper_trading.sql',
       '0006_token_holders.sql',
+      '0007_live_wallet.sql',
     ];
     await sql.begin(async (transaction) => {
       for (const file of migrations) {

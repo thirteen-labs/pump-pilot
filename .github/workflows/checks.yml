@@ -28,3 +28,6 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+
+      - name: Logic tests
+        run: npm run test:logic

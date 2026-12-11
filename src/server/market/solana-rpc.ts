@@ -28,6 +28,42 @@ const transactionSchema = z.object({
   }).nullable(),
 });
 
+const walletSignatureInfoSchema = z.object({
+  signature: z.string().min(1),
+  slot: z.number().int().nonnegative(),
+  blockTime: z.number().int().positive().nullable().optional(),
+  confirmationStatus: z.string().nullable().optional(),
+  err: z.unknown().nullable(),
+});
+
+const walletTokenBalanceSchema = z.object({
+  accountIndex: z.number().int().nonnegative(),
+  mint: z.string().min(1),
+  owner: z.string().nullable().optional(),
+  uiTokenAmount: z.object({
+    amount: z.string().regex(/^\d+$/),
+    decimals: z.number().int().min(0).max(18),
+  }),
+});
+
+const walletTransactionSchema = z.object({
+  slot: z.number().int().nonnegative(),
+  blockTime: z.number().int().positive().nullable(),
+  transaction: z.object({
+    message: z.object({
+      accountKeys: z.array(z.string()),
+    }),
+  }),
+  meta: z.object({
+    fee: z.number().int().nonnegative(),
+    err: z.unknown().nullable(),
+    preBalances: z.array(z.number()),
+    postBalances: z.array(z.number()),
+    preTokenBalances: z.array(walletTokenBalanceSchema).nullable().optional(),
+    postTokenBalances: z.array(walletTokenBalanceSchema).nullable().optional(),
+  }).nullable(),
+});
+
 export interface RpcSignature {
   signature: string;
   slot: number;
@@ -37,6 +73,37 @@ export interface RpcTransaction {
   slot: number;
   failed: boolean;
   logs: string[];
+}
+
+export interface WalletSignatureInfo {
+  signature: string;
+  slot: number;
+  blockTime: number | null;
+}
+
+export interface WalletTokenBalance {
+  mint: string;
+  owner: string | null;
+  amountAtomic: string;
+  decimals: number;
+}
+
+/**
+ * One finalized wallet transaction reduced to the balance facts the
+ * live decoder needs (spec 0006): account keys, lamport balances, token
+ * balances, and the network fee. Amounts are exact strings; lamport
+ * balances arrive as JSON numbers from RPC and convert at the edge.
+ */
+export interface WalletChainTransaction {
+  slot: number;
+  blockTime: number | null;
+  failed: boolean;
+  accountKeys: string[];
+  feeLamports: bigint;
+  preBalancesLamports: bigint[];
+  postBalancesLamports: bigint[];
+  preTokenBalances: WalletTokenBalance[];
+  postTokenBalances: WalletTokenBalance[];
 }
 
 export class SolanaRpcError extends Error {
@@ -293,6 +360,73 @@ export class SolanaRpcClient {
       slot: result.slot,
       failed: result.meta?.err !== null && result.meta?.err !== undefined,
       logs: result.meta?.logMessages ?? [],
+    };
+  }
+
+  /**
+   * Finalized signatures for a wallet address, newest first (spec 0006
+   * live sync). Only finalized entries are returned by this commitment,
+   * so the sync never commits unconfirmed activity.
+   */
+  async getWalletSignatures(
+    address: string,
+    before: string | null,
+    limit: number,
+  ): Promise<WalletSignatureInfo[]> {
+    const options: { commitment: string; limit: number; before?: string } = {
+      commitment: 'finalized',
+      limit,
+    };
+    if (before) options.before = before;
+
+    const signatures = await this.request(
+      'getSignaturesForAddress',
+      [address, options],
+      z.array(walletSignatureInfoSchema),
+    );
+    return signatures.map((entry) => ({
+      signature: entry.signature,
+      slot: entry.slot,
+      blockTime: entry.blockTime ?? null,
+    }));
+  }
+
+  /** Finalized transaction with balance facts, or null when unavailable. */
+  async getWalletTransaction(signature: string): Promise<WalletChainTransaction | null> {
+    const result = await this.request(
+      'getTransaction',
+      [
+        signature,
+        {
+          commitment: 'finalized',
+          encoding: 'json',
+          maxSupportedTransactionVersion: 1,
+        },
+      ],
+      walletTransactionSchema.nullable(),
+    );
+    if (!result || !result.meta) return null;
+
+    const toLamports = (values: number[]): bigint[] =>
+      values.map((value) => (Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n));
+    const toTokenBalances = (balances: z.infer<typeof walletTokenBalanceSchema>[] | null | undefined): WalletTokenBalance[] =>
+      (balances ?? []).map((balance) => ({
+        mint: balance.mint,
+        owner: balance.owner ?? null,
+        amountAtomic: balance.uiTokenAmount.amount,
+        decimals: balance.uiTokenAmount.decimals,
+      }));
+
+    return {
+      slot: result.slot,
+      blockTime: result.blockTime,
+      failed: result.meta.err !== null && result.meta.err !== undefined,
+      accountKeys: result.transaction.message.accountKeys,
+      feeLamports: BigInt(Math.trunc(result.meta.fee)),
+      preBalancesLamports: toLamports(result.meta.preBalances),
+      postBalancesLamports: toLamports(result.meta.postBalances),
+      preTokenBalances: toTokenBalances(result.meta.preTokenBalances),
+      postTokenBalances: toTokenBalances(result.meta.postTokenBalances),
     };
   }
 }

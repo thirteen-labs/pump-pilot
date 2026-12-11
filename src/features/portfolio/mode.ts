@@ -11,8 +11,8 @@ export const PORTFOLIO_MODE_LABELS: Record<PortfolioMode, string> = {
 
 /**
  * Copy for the Portfolio shell. Paper has an on-device wallet (see
- * wallet.ts); positions stay empty until paper trading exists, and Live
- * stays locked until authentication is connected — neither invents values.
+ * wallet.ts); Live tracks one read-only public wallet address once the
+ * user is signed in (spec 0006) — neither invents values.
  */
 export const PORTFOLIO_MODE_COPY = {
   paper: {
@@ -26,10 +26,10 @@ export const PORTFOLIO_MODE_COPY = {
       'Deposits, withdrawals, fills, swaps, transfers, and fees will appear here once they happen.',
   },
   live: {
-    statusLabel: 'Live locked',
-    connectionLabel: 'Authentication required',
-    lockedTitle: 'Live portfolio locked',
+    statusLabel: 'Live wallet',
+    connectionLabel: 'Read-only wallet tracking',
+    lockedTitle: 'Live wallet locked',
     lockedDescription:
-      'Wallet tracking and live accounting need authentication before they can connect. Live tracking stays read only and never signs or submits transactions.',
+      'Sign in to track a public wallet address. Live tracking stays read only and never signs or submits transactions.',
   },
 } as const;

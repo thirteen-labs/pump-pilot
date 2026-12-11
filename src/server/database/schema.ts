@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -137,6 +138,17 @@ export const portfolios = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     mode: text('mode').notNull(),
     walletAddress: text('wallet_address'),
+    // Live sync lifecycle (migration 0007, spec 0006). Paper rows keep
+    // the defaults and never use them.
+    lifecycleState: text('lifecycle_state').notNull().default('active'),
+    syncState: text('sync_state').notNull().default('not_started'),
+    lastSyncRequestedAt: timestamp('last_sync_requested_at', { withTimezone: true }),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    // Sync cursors: newest signature known processed at last ready
+    // completion, and deepest processed signature for resume after an
+    // incomplete run. Signatures are public chain identifiers.
+    lastHeadSignature: text('last_head_signature'),
+    lastResumeCursor: text('last_resume_cursor'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -146,6 +158,14 @@ export const portfolios = pgTable(
     check(
       'portfolios_paper_has_no_wallet',
       sql`${table.mode} <> 'paper' OR ${table.walletAddress} IS NULL`,
+    ),
+    check(
+      'portfolios_lifecycle_state',
+      sql`${table.lifecycleState} IN ('active', 'deleting')`,
+    ),
+    check(
+      'portfolios_sync_state',
+      sql`${table.syncState} IN ('not_started', 'queued', 'running', 'ready', 'incomplete', 'failed')`,
     ),
   ],
 );
@@ -209,6 +229,9 @@ export const portfolioLedgerEntries = pgTable(
     sourceFingerprint: text('source_fingerprint').notNull(),
     activityType: text('activity_type').notNull(),
     normalizedMint: text('normalized_mint').notNull(),
+    // Original mint before SOL normalization (live entries; null = the
+    // normalized mint itself, which is how paper rows read).
+    sourceMint: text('source_mint'),
     tokenDecimals: integer('token_decimals').notNull(),
     quantityDeltaAtomic: text('quantity_delta_atomic').notNull(),
     valueSolLamports: text('value_sol_lamports'),
@@ -231,16 +254,69 @@ export const portfolioLedgerEntries = pgTable(
     ),
     check(
       'portfolio_ledger_source_kind',
-      sql`${table.sourceKind} IN ('paper_fill', 'paper_cash')`,
+      sql`${table.sourceKind} IN ('paper_fill', 'paper_cash', 'live_chain')`,
     ),
     check(
       'portfolio_ledger_activity_type',
-      sql`${table.activityType} IN ('buy', 'sell', 'cash_deposit', 'cash_withdrawal')`,
+      sql`${table.activityType} IN ('buy', 'sell', 'cash_deposit', 'cash_withdrawal', 'transfer_in', 'transfer_out', 'network_fee', 'unknown', 'correction')`,
     ),
     check('portfolio_ledger_entry_index_nonnegative', sql`${table.entryIndex} >= 0`),
     check(
       'portfolio_ledger_quantity_signed',
       sql`${table.quantityDeltaAtomic} ~ '^-?[0-9]+$'`,
+    ),
+  ],
+);
+
+export const portfolioJobs = pgTable(
+  'portfolio_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    portfolioId: uuid('portfolio_id')
+      .notNull()
+      .references(() => portfolios.id, { onDelete: 'cascade' }),
+    jobType: text('job_type').notNull(),
+    dedupeKey: text('dedupe_key'),
+    status: text('status').notNull().default('queued'),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    // Sync cursor and target wallet only — never addresses beyond the
+    // wallet being synced, transactions, or secrets (spec 0006).
+    payload: jsonb('payload'),
+    lastErrorCode: text('last_error_code'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('portfolio_jobs_claim_idx').on(table.status, table.availableAt, table.createdAt),
+    check('portfolio_jobs_type_live_sync', sql`${table.jobType} = 'live_sync'`),
+    check(
+      'portfolio_jobs_status',
+      sql`${table.status} IN ('queued', 'running', 'retry_wait', 'completed', 'failed')`,
+    ),
+  ],
+);
+
+export const portfolioAuditEvents = pgTable(
+  'portfolio_audit_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    portfolioId: uuid('portfolio_id').references(() => portfolios.id, { onDelete: 'set null' }),
+    // Event names only: wallet addresses and transaction details are
+    // never stored here (spec 0006 AC-8).
+    eventType: text('event_type').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('portfolio_audit_created_idx').on(table.createdAt),
+    index('portfolio_audit_owner_created_idx').on(table.ownerUserId, table.createdAt.desc()),
+    check(
+      'portfolio_audit_event_type',
+      sql`${table.eventType} IN ('wallet_address_set', 'sync_requested', 'portfolio_deleted')`,
     ),
   ],
 );

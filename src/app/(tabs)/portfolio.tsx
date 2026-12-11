@@ -14,28 +14,38 @@ import {
   PORTFOLIO_MODES,
   type PortfolioMode,
 } from '@/features/portfolio/mode';
-import type { PaperAccount, PaperOrderResult } from '@/features/portfolio/contracts';
+import type {
+  LiveActivityItem,
+  LivePosition,
+  LiveSyncState,
+  PaperAccount,
+  PaperCashMovement,
+  PaperOrderResult,
+} from '@/features/portfolio/contracts';
 import { formatAtomicAmount, type PaperPosition } from '@/features/portfolio/paper-ledger';
 import {
+  isAmbiguousPaperError,
+  liveApiErrorMessage,
   PaperCashKeyStore,
   paperApiErrorMessage,
   shortMintLabel,
 } from '@/features/portfolio/server-client';
+import { useLivePortfolio } from '@/features/portfolio/use-live-portfolio';
 import { usePaperAccount } from '@/features/portfolio/use-paper-account';
 import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
 import type { ApiError } from '@/services/data-api';
 import {
   formatLamportsToSol,
   formatSolAmount,
+  parseSolanaPublicKey,
   parseSolToLamports,
+  shortAddressLabel,
   type PaperWallet,
   type WalletDirection,
   type WalletTransaction,
 } from '@/features/portfolio/wallet';
 import { useAppearance } from '@/features/settings/appearance-provider';
 import { usePaletteStyles } from '@/hooks/use-palette-styles';
-
-const LOCK_ICON_SIZE = 18;
 
 export default function PortfolioScreen() {
   const { palette } = useAppearance();
@@ -46,7 +56,8 @@ export default function PortfolioScreen() {
   const paperWallet = usePaperAccount();
   // Signed-in paper mode runs on the server paper account (spec 0018);
   // signed-out use keeps the on-device wallet below unchanged.
-  const serverPaper = useServerPaperAccount({ fetchOrders: true });
+  const serverPaper = useServerPaperAccount({ fetchOrders: true, fetchCash: true });
+  const live = useLivePortfolio();
   const moveServerCash = serverPaper.moveCash;
   const cashKeyStoreRef = useRef(new PaperCashKeyStore());
   const [serverCashSaving, setServerCashSaving] = useState(false);
@@ -63,9 +74,15 @@ export default function PortfolioScreen() {
       setServerCashSaving(true);
       try {
         await moveServerCash({ idempotencyKey, direction, amountLamports });
-        cashKeyStoreRef.current.clear();
+        cashKeyStoreRef.current.clear(direction, amountLamports);
         return null;
       } catch (error) {
+        // Ambiguous outcome: the reply never arrived, so the move may
+        // have landed. The pinned key makes a same-amount retry safe;
+        // say so instead of a generic failure that invites edits.
+        if (isAmbiguousPaperError(error)) {
+          return 'We could not confirm whether this cash move completed. Retry the same amount — the same reference prevents moving cash twice.';
+        }
         return paperApiErrorMessage(error);
       } finally {
         setServerCashSaving(false);
@@ -81,9 +98,11 @@ export default function PortfolioScreen() {
           <ObsidianStatusLabel label={copy.statusLabel} />
           <ObsidianStatusLabel
             label={
-              mode === 'paper' && serverPaper.signedIn
-                ? 'Server paper account'
-                : copy.connectionLabel
+              mode === 'live' && live.signedIn
+                ? liveSyncStatusLabel(live.syncState)
+                : mode === 'paper' && serverPaper.signedIn
+                  ? 'Server paper account'
+                  : copy.connectionLabel
             }
             tone="secondary"
           />
@@ -92,9 +111,11 @@ export default function PortfolioScreen() {
           Portfolio
         </ObsidianText>
         <ObsidianText selectable variant="bodySecondary">
-          {serverPaper.signedIn
-            ? 'Paper funds are recorded on your server paper account and never move real SOL. Live mode stays locked.'
-            : 'Paper funds stay on this device and never move real SOL. Sign in to use the server paper account; live mode stays locked.'}
+          {mode === 'live'
+            ? 'Live tracks one public wallet address read-only. The app never holds your keys and never signs or submits transactions.'
+            : serverPaper.signedIn
+              ? 'Paper funds are recorded on your server paper account and never move real SOL.'
+              : 'Paper funds stay on this device and never move real SOL. Sign in to use the server paper account or read-only Live wallet tracking.'}
         </ObsidianText>
       </ObsidianSurface>
 
@@ -177,40 +198,502 @@ export default function PortfolioScreen() {
         <ServerPaperSections
           account={serverPaper.account}
           accountError={serverPaper.accountError}
+          cashMovements={serverPaper.cashMovements}
+          cashError={serverPaper.cashError}
+          hasMoreCash={serverPaper.hasMoreCash}
+          hasMoreOrders={serverPaper.hasMoreOrders}
           isCashSaving={serverCashSaving}
+          isLoadingMoreCash={serverPaper.isLoadingMoreCash}
+          isLoadingMoreOrders={serverPaper.isLoadingMoreOrders}
+          onLoadMoreCash={() => void serverPaper.loadMoreCash()}
+          onLoadMoreOrders={() => void serverPaper.loadMoreOrders()}
           onRefreshAccount={() => void serverPaper.refreshAccount()}
+          onRefreshCash={() => void serverPaper.refreshCash()}
           onRefreshOrders={() => void serverPaper.refreshOrders()}
           onTransact={handleServerTransact}
           orders={serverPaper.orders}
           ordersError={serverPaper.ordersError}
         />
       ) : (
-        <View style={styles.section}>
-          <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
-            Live wallet
-          </ObsidianText>
+        <LiveSections live={live} />
+      )}
+    </ObsidianScreen>
+  );
+}
+
+function liveSyncStatusLabel(state: LiveSyncState | null): string {
+  switch (state) {
+    case 'queued':
+      return 'Sync queued';
+    case 'running':
+      return 'Syncing wallet…';
+    case 'ready':
+      return 'Wallet synced';
+    case 'incomplete':
+      return 'Sync incomplete';
+    case 'failed':
+      return 'Sync failed';
+    default:
+      return 'Read-only wallet tracking';
+  }
+}
+
+type LiveSectionsProps = {
+  live: ReturnType<typeof useLivePortfolio>;
+};
+
+/**
+ * Signed-in Live sections (spec 0006): set one read-only public wallet
+ * address, queue/refresh its finalized-history sync, and read derived
+ * positions + history. Unknown basis stays unknown — never zero-filled.
+ * Signed-out use only explains the sign-in requirement.
+ */
+function LiveSections({ live }: LiveSectionsProps) {
+  const { palette } = useAppearance();
+  const styles = usePaletteStyles(createStyles);
+  const [addressInput, setAddressInput] = useState('');
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const syncing = live.syncState === 'queued' || live.syncState === 'running';
+  const walletSet = live.walletAddress !== null;
+
+  const saveWallet = useCallback(async () => {
+    const parsed = parseSolanaPublicKey(addressInput);
+    if (!parsed.ok) {
+      setAddressError(parsed.error);
+      return;
+    }
+    setAddressError(null);
+    setSaving(true);
+    try {
+      await live.setWallet(parsed.address);
+      setAddressInput('');
+    } catch (error) {
+      setAddressError(liveApiErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }, [addressInput, live]);
+
+  const requestSync = useCallback(async () => {
+    setSaving(true);
+    setAddressError(null);
+    try {
+      await live.requestSync();
+    } catch (error) {
+      setAddressError(liveApiErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }, [live]);
+
+  if (!live.signedIn) {
+    return (
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Live wallet
+        </ObsidianText>
+        <EmptyStateCard
+          description={PORTFOLIO_MODE_COPY.live.lockedDescription}
+          icon={
+            <Lock
+              color={palette.colors.textMuted}
+              height={palette.spacing.icon}
+              width={palette.spacing.icon}
+            />
+          }
+          title={PORTFOLIO_MODE_COPY.live.lockedTitle}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Live wallet
+        </ObsidianText>
+        <ObsidianSurface>
+          {walletSet ? (
+            <View style={styles.walletSummary}>
+              <ObsidianText variant="label">Tracked wallet</ObsidianText>
+              <ObsidianText selectable variant="bodySecondary">
+                {shortAddressLabel(live.walletAddress!)}
+              </ObsidianText>
+              <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+                {liveSyncStatusLabel(live.syncState)}
+                {live.lastSyncedAt ? ` · Last synced ${formatTimestamp(live.lastSyncedAt)}` : ''}
+              </ObsidianText>
+              {live.syncState === 'incomplete' ? (
+                <ObsidianText variant="muted">
+                  History is incomplete, so some quantities and cost basis may be unknown.
+                  Request another sync to continue.
+                </ObsidianText>
+              ) : null}
+              {live.syncState === 'failed' ? (
+                <ObsidianText variant="muted">
+                  The last sync failed. Request another sync when you are ready.
+                </ObsidianText>
+              ) : null}
+            </View>
+          ) : (
+            <ObsidianText variant="bodySecondary">
+              Paste a public Solana wallet address to track it read-only. No keys, no signing —
+              ownership is never verified because a public address is public information.
+            </ObsidianText>
+          )}
+
+          <View style={styles.form}>
+            <ObsidianText variant="label">
+              {walletSet ? 'Change tracked wallet' : 'Wallet address'}
+            </ObsidianText>
+            <TextInput
+              accessibilityLabel="Solana wallet address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!saving}
+              onChangeText={(value) => {
+                setAddressInput(value);
+                setAddressError(null);
+              }}
+              onSubmitEditing={() => void saveWallet()}
+              placeholder="Public address (read-only)"
+              placeholderTextColor={palette.colors.textMuted}
+              returnKeyType="done"
+              style={styles.amountInput}
+              value={addressInput}
+            />
+            {addressError ? (
+              <ObsidianText accessibilityLiveRegion="polite" style={styles.errorText} variant="supporting">
+                {addressError}
+              </ObsidianText>
+            ) : null}
+            <View style={styles.formActions}>
+              <Pressable
+                accessibilityLabel={walletSet ? 'Update tracked wallet' : 'Track wallet'}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: saving || !addressInput.trim() }}
+                disabled={saving || !addressInput.trim()}
+                onPress={() => void saveWallet()}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.primaryButtonPressed,
+                  (saving || !addressInput.trim()) && styles.controlDisabled,
+                ]}
+              >
+                <ObsidianText style={styles.primaryButtonLabel} variant="label">
+                  {saving ? 'Saving…' : walletSet ? 'Update wallet' : 'Track wallet'}
+                </ObsidianText>
+              </Pressable>
+              {walletSet ? (
+                <Pressable
+                  accessibilityLabel="Sync tracked wallet now"
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: saving || syncing }}
+                  disabled={saving || syncing}
+                  onPress={() => void requestSync()}
+                  style={({ pressed }) => [
+                    styles.ghostButton,
+                    pressed && styles.walletActionPressed,
+                    (saving || syncing) && styles.controlDisabled,
+                  ]}
+                >
+                  <ObsidianText variant="label">{syncing ? 'Syncing…' : 'Sync now'}</ObsidianText>
+                </Pressable>
+              ) : null}
+            </View>
+            {walletSet ? (
+              <ObsidianText variant="muted">
+                Updating to a different address clears the tracked history for the old wallet.
+                Syncs are limited to one request per minute.
+              </ObsidianText>
+            ) : null}
+          </View>
+        </ObsidianSurface>
+      </View>
+
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Live positions
+        </ObsidianText>
+        {live.positionsError && live.positions === null ? (
+          <ObsidianSurface>
+            <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+              Your Live positions could not be loaded. {liveApiErrorMessage(live.positionsError)}
+            </ObsidianText>
+            <Pressable
+              accessibilityLabel="Retry loading Live positions"
+              accessibilityRole="button"
+              onPress={live.refresh}
+              style={({ pressed }) => [
+                styles.ghostButton,
+                styles.retryButton,
+                pressed && styles.walletActionPressed,
+              ]}
+            >
+              <ObsidianText variant="label">Retry</ObsidianText>
+            </Pressable>
+          </ObsidianSurface>
+        ) : live.positions === null ? (
           <EmptyStateCard
-            description={PORTFOLIO_MODE_COPY.live.lockedDescription}
+            description="Loading your tracked wallet positions."
+            icon={<ActivityIndicator color={palette.colors.accent} />}
+            title="Loading positions"
+          />
+        ) : live.positions.length > 0 ? (
+          <>
+            {live.positionsError ? (
+              <ObsidianSurface>
+                <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+                  Showing your last loaded positions. The latest refresh failed, so values may
+                  be out of date.
+                </ObsidianText>
+              </ObsidianSurface>
+            ) : null}
+            <LivePositionsList positions={live.positions} />
+            {live.hasMorePositions ? (
+              <View style={styles.retryButton}>
+                <Pressable
+                  accessibilityLabel="Load more Live positions"
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: live.isLoadingMorePositions }}
+                  disabled={live.isLoadingMorePositions}
+                  onPress={() => void live.loadMorePositions()}
+                  style={({ pressed }) => [
+                    styles.ghostButton,
+                    pressed && styles.walletActionPressed,
+                    live.isLoadingMorePositions && styles.controlDisabled,
+                  ]}
+                >
+                  <ObsidianText variant="label">
+                    {live.isLoadingMorePositions ? 'Loading…' : 'Load more positions'}
+                  </ObsidianText>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
+        ) : (
+          <EmptyStateCard
+            description={
+              walletSet
+                ? syncing
+                  ? 'Syncing finalized wallet history. Positions appear once the sync finishes.'
+                  : 'No token positions were found in the synced history for this wallet yet.'
+                : 'Track a public wallet address above to see its read-only positions here.'
+            }
             icon={
-              <Lock
+              <Coins
+                color={palette.colors.accent}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title={walletSet ? 'No Live positions yet' : 'No wallet tracked yet'}
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+          Live activity
+        </ObsidianText>
+        {live.historyError && live.activity === null ? (
+          <ObsidianSurface>
+            <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+              Your Live activity could not be loaded. {liveApiErrorMessage(live.historyError)}
+            </ObsidianText>
+            <Pressable
+              accessibilityLabel="Retry loading Live activity"
+              accessibilityRole="button"
+              onPress={live.refresh}
+              style={({ pressed }) => [
+                styles.ghostButton,
+                styles.retryButton,
+                pressed && styles.walletActionPressed,
+              ]}
+            >
+              <ObsidianText variant="label">Retry</ObsidianText>
+            </Pressable>
+          </ObsidianSurface>
+        ) : live.activity === null ? (
+          <EmptyStateCard
+            description="Loading your tracked wallet activity."
+            icon={<ActivityIndicator color={palette.colors.accent} />}
+            title="Loading activity"
+          />
+        ) : live.activity.length > 0 ? (
+          <>
+            {live.historyError ? (
+              <ObsidianSurface>
+                <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+                  Showing your last loaded activity. The latest refresh failed, so this list may
+                  be out of date.
+                </ObsidianText>
+              </ObsidianSurface>
+            ) : null}
+            <LiveActivityList activity={live.activity} />
+            {live.hasMoreHistory ? (
+              <View style={styles.retryButton}>
+                <Pressable
+                  accessibilityLabel="Load more Live activity"
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: live.isLoadingMoreHistory }}
+                  disabled={live.isLoadingMoreHistory}
+                  onPress={() => void live.loadMoreHistory()}
+                  style={({ pressed }) => [
+                    styles.ghostButton,
+                    pressed && styles.walletActionPressed,
+                    live.isLoadingMoreHistory && styles.controlDisabled,
+                  ]}
+                >
+                  <ObsidianText variant="label">
+                    {live.isLoadingMoreHistory ? 'Loading…' : 'Load more activity'}
+                  </ObsidianText>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
+        ) : (
+          <EmptyStateCard
+            description={
+              walletSet
+                ? syncing
+                  ? 'Syncing finalized wallet history. Activity appears once the sync finishes.'
+                  : 'Buys, sells, transfers, and network fees from the synced history will appear here.'
+                : 'Track a public wallet address above to see its read-only activity here.'
+            }
+            icon={
+              <Clock
                 color={palette.colors.textMuted}
                 height={palette.spacing.icon}
                 width={palette.spacing.icon}
               />
             }
-            title={PORTFOLIO_MODE_COPY.live.lockedTitle}
+            title="No Live activity yet"
           />
-        </View>
-      )}
-    </ObsidianScreen>
+        )}
+      </View>
+    </>
+  );
+}
+
+function liveCostBasisLabel(position: LivePosition): string {
+  if (position.costBasisStatus === 'unknown' || position.knownCostBasisSol === null) {
+    return 'Cost basis unknown';
+  }
+  const known = `${position.knownCostBasisSol} SOL`;
+  return position.costBasisStatus === 'partial'
+    ? `Known cost basis ${known} · remainder unknown`
+    : `Cost basis ${known}`;
+}
+
+function LivePositionsList({ positions }: { positions: LivePosition[] }) {
+  const styles = usePaletteStyles(createStyles);
+
+  return (
+    <ObsidianSurface>
+      <View style={styles.activityList}>
+        {positions.map((position) => (
+          <View key={position.normalizedMint} style={styles.activityRow}>
+            <View style={styles.activityDetails}>
+              <ObsidianText variant="label">
+                {position.symbol ? `$${position.symbol}` : position.name}
+              </ObsidianText>
+              <ObsidianText variant="muted">{liveCostBasisLabel(position)}</ObsidianText>
+              {position.marketValueSol !== null ? (
+                <ObsidianText variant="muted">
+                  Value {position.marketValueSol} SOL
+                  {position.priceStatus !== 'fresh' ? ` (${position.priceStatus})` : ''}
+                </ObsidianText>
+              ) : (
+                <ObsidianText variant="muted">Value unknown — no live price</ObsidianText>
+              )}
+              {position.realizedPnlSol !== null ? (
+                <ObsidianText variant="muted">
+                  Realized {position.realizedPnlSol} SOL
+                  {position.realizedPnlStatus === 'partial' ? ' (partially known)' : ''}
+                </ObsidianText>
+              ) : position.realizedPnlStatus === 'unknown' ? (
+                <ObsidianText variant="muted">Realized profit unknown</ObsidianText>
+              ) : null}
+            </View>
+            <ObsidianText variant="label">
+              {position.quantity}
+              {position.symbol ? ` ${position.symbol}` : ''}
+            </ObsidianText>
+          </View>
+        ))}
+      </View>
+    </ObsidianSurface>
+  );
+}
+
+const LIVE_ACTIVITY_LABELS: Record<LiveActivityItem['activityType'], string> = {
+  buy: 'Buy',
+  sell: 'Sell',
+  transfer_in: 'Received',
+  transfer_out: 'Sent',
+  network_fee: 'Network fee',
+  unknown: 'Activity',
+};
+
+function LiveActivityList({ activity }: { activity: LiveActivityItem[] }) {
+  const styles = usePaletteStyles(createStyles);
+
+  return (
+    <ObsidianSurface>
+      <View style={styles.activityList}>
+        {activity.map((item) => {
+          const isSol = item.normalizedMint === 'SOL';
+          const quantity = isSol
+            ? formatLamportsToSol(item.quantityDeltaAtomic)
+            : formatAtomicAmount(item.quantityDeltaAtomic, item.tokenDecimals);
+          return (
+            <View key={item.id} style={styles.activityRow}>
+              <View style={styles.activityDetails}>
+                <ObsidianText variant="label">
+                  {LIVE_ACTIVITY_LABELS[item.activityType]}
+                  {isSol ? '' : ` · ${shortAddressLabel(item.normalizedMint)}`}
+                </ObsidianText>
+                <ObsidianText variant="muted">{formatTimestamp(item.timestamp)}</ObsidianText>
+                {item.basisStatus === 'unknown' ? (
+                  <ObsidianText variant="muted">Cost basis unknown</ObsidianText>
+                ) : null}
+              </View>
+              <View style={styles.activityValues}>
+                <ObsidianText variant="label">
+                  {quantity}
+                  {isSol ? ' SOL' : ''}
+                </ObsidianText>
+                {item.valueSolLamports !== null ? (
+                  <ObsidianText variant="muted">
+                    {formatSolAmount(item.valueSolLamports)}
+                  </ObsidianText>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </ObsidianSurface>
   );
 }
 
 type ServerPaperSectionsProps = {
   account: PaperAccount | null;
   accountError: ApiError | null;
+  cashMovements: PaperCashMovement[] | null;
+  cashError: ApiError | null;
+  hasMoreCash: boolean;
+  hasMoreOrders: boolean;
   isCashSaving: boolean;
+  isLoadingMoreCash: boolean;
+  isLoadingMoreOrders: boolean;
+  onLoadMoreCash: () => void;
+  onLoadMoreOrders: () => void;
   onRefreshAccount: () => void;
+  onRefreshCash: () => void;
   onRefreshOrders: () => void;
   onTransact: (direction: WalletDirection, amountSol: string) => Promise<string | null>;
   orders: PaperOrderResult[] | null;
@@ -226,8 +709,17 @@ type ServerPaperSectionsProps = {
 function ServerPaperSections({
   account,
   accountError,
+  cashMovements,
+  cashError,
+  hasMoreCash,
+  hasMoreOrders,
   isCashSaving,
+  isLoadingMoreCash,
+  isLoadingMoreOrders,
+  onLoadMoreCash,
+  onLoadMoreOrders,
   onRefreshAccount,
+  onRefreshCash,
   onRefreshOrders,
   onTransact,
   orders,
@@ -286,6 +778,18 @@ function ServerPaperSections({
         </ObsidianText>
         {account && account.positions.some((p) => p.quantityAtomic !== '0') ? (
           <PaperPositionsList positions={account.positions} />
+        ) : account === null && accountError ? (
+          <EmptyStateCard
+            description="Your server paper account could not be loaded, so your positions are unavailable right now rather than empty. Use Retry above when you are ready."
+            icon={
+              <Coins
+                color={palette.colors.accent}
+                height={palette.spacing.icon}
+                width={palette.spacing.icon}
+              />
+            }
+            title="Positions could not be loaded"
+          />
         ) : account === null && !accountError ? (
           <EmptyStateCard
             description="Loading your server paper positions."
@@ -311,17 +815,71 @@ function ServerPaperSections({
         <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
           Activity
         </ObsidianText>
-        {orders && orders.length > 0 ? (
-          <PaperOrdersList orders={orders} />
-        ) : ordersError && orders === null ? (
+        {(orders?.length ?? 0) > 0 || (cashMovements?.length ?? 0) > 0 ? (
+          <>
+            {ordersError || cashError ? (
+              <ObsidianSurface>
+                <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+                  Showing your last loaded activity. The latest refresh failed, so this list may
+                  be out of date.
+                </ObsidianText>
+              </ObsidianSurface>
+            ) : null}
+            <PaperActivityList cashMovements={cashMovements ?? []} orders={orders ?? []} />
+            {hasMoreOrders || hasMoreCash ? (
+              <View style={styles.retryButton}>
+                {hasMoreOrders ? (
+                  <Pressable
+                    accessibilityLabel="Load more server paper orders"
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isLoadingMoreOrders }}
+                    disabled={isLoadingMoreOrders}
+                    onPress={onLoadMoreOrders}
+                    style={({ pressed }) => [
+                      styles.ghostButton,
+                      pressed && styles.walletActionPressed,
+                      isLoadingMoreOrders && styles.controlDisabled,
+                    ]}
+                  >
+                    <ObsidianText variant="label">
+                      {isLoadingMoreOrders ? 'Loading…' : 'Load more orders'}
+                    </ObsidianText>
+                  </Pressable>
+                ) : null}
+                {hasMoreCash ? (
+                  <Pressable
+                    accessibilityLabel="Load more paper cash movements"
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isLoadingMoreCash }}
+                    disabled={isLoadingMoreCash}
+                    onPress={onLoadMoreCash}
+                    style={({ pressed }) => [
+                      styles.ghostButton,
+                      pressed && styles.walletActionPressed,
+                      isLoadingMoreCash && styles.controlDisabled,
+                    ]}
+                  >
+                    <ObsidianText variant="label">
+                      {isLoadingMoreCash ? 'Loading…' : 'Load more cash movements'}
+                    </ObsidianText>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </>
+        ) : (ordersError || cashError) && orders === null && cashMovements === null ? (
           <ObsidianSurface>
             <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
-              Your server paper orders could not be loaded. {paperApiErrorMessage(ordersError)}
+              Your server paper activity could not be loaded.{' '}
+              {paperApiErrorMessage(ordersError ?? cashError)}
             </ObsidianText>
             <Pressable
-              accessibilityLabel="Retry loading server paper orders"
+              accessibilityLabel="Retry loading server paper activity"
               accessibilityRole="button"
-              onPress={onRefreshOrders}
+              onPress={() => {
+                onRefreshOrders();
+                onRefreshCash();
+              }}
               style={({ pressed }) => [
                 styles.ghostButton,
                 styles.retryButton,
@@ -331,15 +889,15 @@ function ServerPaperSections({
               <ObsidianText variant="label">Retry</ObsidianText>
             </Pressable>
           </ObsidianSurface>
-        ) : orders === null ? (
+        ) : orders === null || cashMovements === null ? (
           <EmptyStateCard
-            description="Loading your server paper orders."
+            description="Loading your server paper activity."
             icon={<ActivityIndicator color={palette.colors.accent} />}
             title="Loading activity"
           />
         ) : (
           <EmptyStateCard
-            description="Signed-in paper orders will appear here after you confirm a buy or sell."
+            description="Signed-in paper deposits, withdrawals, and orders will appear here after you move cash or confirm a buy or sell."
             icon={
               <Clock
                 color={palette.colors.textMuted}
@@ -355,31 +913,70 @@ function ServerPaperSections({
   );
 }
 
-function PaperOrdersList({ orders }: { orders: PaperOrderResult[] }) {
+/**
+ * Signed-in Activity: paper cash movements and order fills merged in
+ * time order so balance changes always have a matching history row.
+ */
+function PaperActivityList({
+  cashMovements,
+  orders,
+}: {
+  cashMovements: PaperCashMovement[];
+  orders: PaperOrderResult[];
+}) {
   const styles = usePaletteStyles(createStyles);
+
+  type ActivityRowData =
+    | { kind: 'order'; occurredAt: string; order: PaperOrderResult }
+    | { kind: 'cash'; occurredAt: string; movement: PaperCashMovement };
+
+  const rows: ActivityRowData[] = [
+    ...orders.map((order): ActivityRowData => ({ kind: 'order', occurredAt: order.occurredAt, order })),
+    ...cashMovements.map(
+      (movement): ActivityRowData => ({ kind: 'cash', occurredAt: movement.occurredAt, movement }),
+    ),
+  ].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
 
   return (
     <ObsidianSurface>
       <View style={styles.activityList}>
-        {orders.map((order) => (
-          <View key={order.id} style={styles.activityRow}>
-            <View style={styles.activityDetails}>
-              <ObsidianText variant="label">
-                {order.side === 'buy' ? 'Paper buy' : 'Paper sell'} · {shortMintLabel(order.mint)}
-              </ObsidianText>
-              <ObsidianText variant="muted">
-                {formatAtomicAmount(order.tokenQuantityAtomic, order.tokenDecimals)} tokens ·{' '}
-                {formatTimestamp(order.occurredAt)}
-              </ObsidianText>
+        {rows.map((row) =>
+          row.kind === 'order' ? (
+            <View key={row.order.id} style={styles.activityRow}>
+              <View style={styles.activityDetails}>
+                <ObsidianText variant="label">
+                  {row.order.side === 'buy' ? 'Paper buy' : 'Paper sell'} ·{' '}
+                  {shortMintLabel(row.order.mint)}
+                </ObsidianText>
+                <ObsidianText variant="muted">
+                  {formatAtomicAmount(row.order.tokenQuantityAtomic, row.order.tokenDecimals)}{' '}
+                  tokens · {formatTimestamp(row.order.occurredAt)}
+                </ObsidianText>
+              </View>
+              <View style={styles.activityValues}>
+                <ObsidianText variant="label">
+                  {row.order.side === 'buy' ? '-' : '+'}
+                  {formatSolAmount(row.order.grossSolLamports)}
+                </ObsidianText>
+              </View>
             </View>
-            <View style={styles.activityValues}>
-              <ObsidianText variant="label">
-                {order.side === 'buy' ? '-' : '+'}
-                {formatSolAmount(order.grossSolLamports)}
-              </ObsidianText>
+          ) : (
+            <View key={`cash:${row.movement.idempotencyKey}`} style={styles.activityRow}>
+              <View style={styles.activityDetails}>
+                <ObsidianText variant="label">
+                  {row.movement.direction === 'deposit' ? 'Paper deposit' : 'Paper withdrawal'}
+                </ObsidianText>
+                <ObsidianText variant="muted">{formatTimestamp(row.movement.occurredAt)}</ObsidianText>
+              </View>
+              <View style={styles.activityValues}>
+                <ObsidianText variant="label">
+                  {row.movement.direction === 'deposit' ? '+' : '-'}
+                  {formatSolAmount(row.movement.amountLamports)}
+                </ObsidianText>
+              </View>
             </View>
-          </View>
-        ))}
+          ),
+        )}
       </View>
     </ObsidianSurface>
   );
@@ -658,13 +1255,11 @@ type ModeOptionProps = {
 };
 
 function ModeOption({ mode, selected, onSelect }: ModeOptionProps) {
-  const { palette } = useAppearance();
   const styles = usePaletteStyles(createStyles);
-  const isLiveLocked = mode === 'live';
 
   return (
     <Pressable
-      accessibilityLabel={isLiveLocked ? 'Live, locked' : PORTFOLIO_MODE_LABELS[mode]}
+      accessibilityLabel={PORTFOLIO_MODE_LABELS[mode]}
       accessibilityRole="radio"
       aria-checked={selected}
       aria-selected={selected}
@@ -676,15 +1271,6 @@ function ModeOption({ mode, selected, onSelect }: ModeOptionProps) {
       ]}
     >
       <ObsidianText variant="label">{PORTFOLIO_MODE_LABELS[mode]}</ObsidianText>
-      {isLiveLocked ? (
-        <View aria-hidden>
-          <Lock
-            color={palette.colors.textMuted}
-            height={LOCK_ICON_SIZE}
-            width={LOCK_ICON_SIZE}
-          />
-        </View>
-      ) : null}
     </Pressable>
   );
 }

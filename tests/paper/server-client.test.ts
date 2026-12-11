@@ -5,7 +5,11 @@ import {
   createPaperIdempotencyKey,
   createServerPaperOrder,
   fetchServerPaperAccount,
+  fetchServerPaperCash,
   fetchServerPaperOrders,
+  flattenCashPages,
+  flattenOrderPages,
+  isAmbiguousPaperError,
   moveServerPaperCash,
   PaperCashKeyStore,
   paperApiErrorMessage,
@@ -203,9 +207,86 @@ describe('PaperCashKeyStore', () => {
     expect(store.keyFor('withdraw', '1000000000')).not.toBe(first);
     const secondAmount = store.keyFor('deposit', '2000000000');
     expect(secondAmount).not.toBe(first);
-    store.clear();
+    store.clear('deposit', '2000000000');
     // After a confirmed success the next identical deposit is a new intent.
     expect(store.keyFor('deposit', '2000000000')).not.toBe(secondAmount);
+  });
+
+  it('reuses the original key when an intent is revisited after other moves', () => {
+    const store = new PaperCashKeyStore();
+    const first = store.keyFor('deposit', '1000000000');
+    // An ambiguous failure, then edits to other intents...
+    store.keyFor('withdraw', '1000000000');
+    store.keyFor('deposit', '500000000');
+    // ...then back to the original intent: same key, so the server
+    // dedupes instead of moving cash twice.
+    expect(store.keyFor('deposit', '1000000000')).toBe(first);
+    // Clearing one intent leaves the others pinned.
+    store.clear('deposit', '1000000000');
+    expect(store.keyFor('deposit', '1000000000')).not.toBe(first);
+  });
+});
+
+describe('page flattening', () => {
+  it('accumulates order pages and drops ids repeated across a boundary', () => {
+    const second = { ...orderBody, id: '22222222-2222-4222-8222-222222222222' };
+    const orders = flattenOrderPages([
+      { orders: [orderBody, second], nextCursor: 'c1' },
+      { orders: [second], nextCursor: null },
+    ] as never);
+    expect(orders.map((o) => o.id)).toEqual([orderBody.id, second.id]);
+  });
+
+  it('accumulates cash pages deduped by idempotency key', () => {
+    const deposit = {
+      idempotencyKey: 'cash-aaa1111',
+      direction: 'deposit' as const,
+      amountLamports: '1000000000',
+      occurredAt: '2026-12-11T10:00:00.000Z',
+    };
+    const movements = flattenCashPages([
+      { movements: [deposit], nextCursor: 'c1' },
+      { movements: [deposit], nextCursor: null },
+    ] as never);
+    expect(movements).toEqual([deposit]);
+  });
+
+  it('fetches cash history with limit and cursor params', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        movements: [
+          {
+            idempotencyKey: 'cash-aaa1111',
+            direction: 'deposit',
+            amountLamports: '1000000000',
+            occurredAt: '2026-12-11T10:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      }),
+    );
+    const page = await fetchServerPaperCash(TOKEN, { limit: 5, cursor: 'xyz' });
+    expect(page.movements).toHaveLength(1);
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toBe('http://127.0.0.1:3000/api/paper/cash?limit=5&cursor=xyz');
+  });
+});
+
+describe('isAmbiguousPaperError', () => {
+  it('treats lost replies and unusable responses as ambiguous', () => {
+    expect(isAmbiguousPaperError(new ApiError('offline', 0, 'NETWORK_ERROR'))).toBe(true);
+    expect(isAmbiguousPaperError(new ApiError('timeout', 0, 'TIMEOUT'))).toBe(true);
+    expect(isAmbiguousPaperError(new ApiError('bad body', 200, 'INVALID_RESPONSE'))).toBe(true);
+    const abort = new Error('aborted');
+    abort.name = 'AbortError';
+    expect(isAmbiguousPaperError(abort)).toBe(true);
+  });
+
+  it('treats received error responses as definite outcomes', () => {
+    expect(isAmbiguousPaperError(new ApiError('no cash', 422, 'PAPER_INSUFFICIENT_CASH'))).toBe(false);
+    expect(isAmbiguousPaperError(new ApiError('down', 503, 'PAPER_UNAVAILABLE'))).toBe(false);
+    expect(isAmbiguousPaperError(new ApiError('nope', 401, 'SESSION_INVALID'))).toBe(false);
+    expect(isAmbiguousPaperError(new Error('boom'))).toBe(false);
   });
 });
 

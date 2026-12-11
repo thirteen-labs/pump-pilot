@@ -20,6 +20,8 @@ export type LedgerEntryLike = {
   entryIndex: number;
   activityType: string;
   normalizedMint: string;
+  /** Original mint before normalization; absent on paper rows. */
+  sourceMint?: string | null;
   tokenDecimals: number;
   /** Signed exact integer string (negative = outflow). */
   quantityDeltaAtomic: string;

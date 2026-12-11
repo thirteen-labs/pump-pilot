@@ -99,3 +99,121 @@ export const PaperOrderPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type PaperOrderPage = z.infer<typeof PaperOrderPageSchema>;
+
+/**
+ * One recorded paper cash movement (deposit/withdrawal) from the ledger.
+ * `amountLamports` is always the positive moved amount; direction says
+ * which way it went. Used by the signed-in Activity lists so balance
+ * changes have a matching history row.
+ */
+export const PaperCashMovementSchema = z.object({
+  idempotencyKey: z.string(),
+  direction: z.enum(['deposit', 'withdraw']),
+  amountLamports: z.string().regex(/^\d+$/),
+  occurredAt: z.string().datetime(),
+});
+export type PaperCashMovement = z.infer<typeof PaperCashMovementSchema>;
+
+export const PaperCashPageSchema = z.object({
+  movements: z.array(PaperCashMovementSchema),
+  nextCursor: z.string().nullable(),
+});
+export type PaperCashPage = z.infer<typeof PaperCashPageSchema>;
+
+/**
+ * Live wallet tracking contracts (spec 0006 AC-4): read-only tracking of
+ * one public wallet address. Quantities are exact signed integer
+ * strings; SOL values are decimal strings, null when unknown — never
+ * zero-filled. The app never holds keys and never signs.
+ */
+export const LiveWalletSetSchema = z.object({
+  walletAddress: z.string().min(32).max(44),
+});
+export type LiveWalletSet = z.infer<typeof LiveWalletSetSchema>;
+
+export const LIVE_SYNC_STATES = [
+  'not_started',
+  'queued',
+  'running',
+  'ready',
+  'incomplete',
+  'failed',
+] as const;
+export const LiveSyncStateSchema = z.enum(LIVE_SYNC_STATES);
+export type LiveSyncState = z.infer<typeof LiveSyncStateSchema>;
+
+export const BASIS_STATUSES = ['known', 'partial', 'unknown'] as const;
+export const BasisStatusSchema = z.enum(BASIS_STATUSES);
+export type BasisStatus = z.infer<typeof BasisStatusSchema>;
+
+export const LiveSyncResultSchema = z.object({
+  jobId: z.string().uuid().nullable(),
+  syncState: LiveSyncStateSchema,
+  walletAddress: z.string().min(32).max(44).nullable(),
+  lastSyncRequestedAt: z.string().datetime().nullable(),
+  lastSyncedAt: z.string().datetime().nullable(),
+});
+export type LiveSyncResult = z.infer<typeof LiveSyncResultSchema>;
+
+const signedAtomic = z.string().regex(/^-?\d+$/);
+const solDecimal = z.string().regex(/^-?\d+(\.\d{1,9})?$/);
+
+export const LivePositionSchema = z.object({
+  normalizedMint: z.string().min(1),
+  sourceMint: z.string().min(32).max(44).nullable(),
+  symbol: z.string(),
+  name: z.string(),
+  tokenDecimals: z.number().int().min(0).max(18),
+  quantityAtomic: signedAtomic,
+  quantity: z.string(),
+  costBasisStatus: BasisStatusSchema,
+  knownCostBasisSol: solDecimal.nullable(),
+  unknownBasisQuantityAtomic: z.string().regex(/^\d+$/),
+  realizedPnlStatus: BasisStatusSchema,
+  realizedPnlSol: solDecimal.nullable(),
+  marketValueSol: solDecimal.nullable(),
+  unrealizedPnlStatus: BasisStatusSchema,
+  unrealizedPnlSol: solDecimal.nullable(),
+  priceStatus: z.enum(['fresh', 'stale', 'unpriced']),
+  priceObservedAt: z.string().datetime().nullable(),
+});
+export type LivePosition = z.infer<typeof LivePositionSchema>;
+
+export const LivePositionsPageSchema = z.object({
+  mode: z.literal('live'),
+  walletAddress: z.string().min(32).max(44).nullable(),
+  syncState: LiveSyncStateSchema,
+  lastSyncedAt: z.string().datetime().nullable(),
+  positions: z.array(LivePositionSchema),
+  nextCursor: z.string().nullable(),
+});
+export type LivePositionsPage = z.infer<typeof LivePositionsPageSchema>;
+
+export const LIVE_ACTIVITY_TYPES = [
+  'buy',
+  'sell',
+  'transfer_in',
+  'transfer_out',
+  'network_fee',
+  'unknown',
+] as const;
+
+export const LiveActivityItemSchema = z.object({
+  id: z.string().uuid(),
+  activityType: z.enum(LIVE_ACTIVITY_TYPES),
+  normalizedMint: z.string().min(1),
+  sourceMint: z.string().min(32).max(44).nullable(),
+  tokenDecimals: z.number().int().min(0).max(18),
+  quantityDeltaAtomic: signedAtomic,
+  valueSolLamports: z.string().regex(/^\d+$/).nullable(),
+  swapFeeLamports: z.string().regex(/^\d+$/).nullable(),
+  timestamp: z.string().datetime(),
+  basisStatus: z.enum(['known', 'unknown', 'not_applicable']),
+});
+export type LiveActivityItem = z.infer<typeof LiveActivityItemSchema>;
+
+export const LiveHistoryPageSchema = z.object({
+  activity: z.array(LiveActivityItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type LiveHistoryPage = z.infer<typeof LiveHistoryPageSchema>;

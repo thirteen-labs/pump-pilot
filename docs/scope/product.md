@@ -15,11 +15,11 @@ Code in `src/app/(tabs)/index.tsx`, `src/components/home-dashboard.tsx`, and `sr
 - [x] Design the dashboard (spec): `/architect dashboard and analytics`
 - [ ] Build it: `/develop dashboard and analytics`
   - [x] Build the Home section layout, skeletons, explicit unavailable and empty states, routes, and accessible compact previews (**AC-1** to **AC-6**).
-  - [ ] Add the authenticated aggregate response with per section status, source timestamps, partial failures, and exact SOL values (**AC-2**, **AC-6**, **AC-8**, **AC-9**).
-  - [ ] Connect bot, emergency stop, strategy, positions, signal, and execution sources as their contracts become available (**AC-3** to **AC-5**).
-  - [ ] Add in memory snapshot handling and focus, pull, and foreground interval refresh with stale and session reset behavior (**AC-7**, **AC-8**).
+  - [x] Add the authenticated aggregate response with per section status, source timestamps, partial failures, and exact SOL values (**AC-2**, **AC-6**, **AC-8**, **AC-9**). Built 2026-12-11: `GET /api/dashboard` projects the server paper account into per-section available/unavailable states with source `asOf` timestamps and exact SOL decimal strings; positions are valued from live bonding-curve spot reads (unvalued positions keep null exposure/P&L, totals stay null unless every position is valued). Verified by live HTTP smoke and unit tests (`tests/home/dashboard.test.ts`).
+  - [ ] Connect bot, emergency stop, strategy, positions, signal, and execution sources as their contracts become available (**AC-3** to **AC-5**). Positions and paper execution activity are connected; bot/emergency/strategy sections stay unavailable until #12/#13/#16/#17 contracts exist.
+  - [x] Add in memory snapshot handling and focus, pull, and foreground interval refresh with stale and session reset behavior (**AC-7**, **AC-8**). Built 2026-12-11: in-memory snapshot (never persisted), focus + pull-to-refresh + 30s foreground interval, per-section stale marking on failed refresh, and full clear on session-subject change.
 - [ ] Verify it: `/check verify dashboard and analytics`
-- [ ] Test it: `/test dashboard and analytics`
+- [x] Test it: `/test dashboard and analytics` (pure merge/ordering/conversion logic in `tests/home/dashboard.test.ts`, part of the 246-test logic suite; screen-level GA verify still owed)
 - [ ] Review it (fresh model): `/check review dashboard and analytics`
 - [ ] Document it: `/document dashboard and analytics`
 
