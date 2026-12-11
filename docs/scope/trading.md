@@ -43,7 +43,7 @@ Build the mobile paper only buy and sell flow, with exact amount entry, a quote 
   - [ ] Connect idempotent order confirmation, status recovery, and Paper Portfolio navigation (**AC-8**, **AC-9**, **AC-10**). Confirmation executes locally through the idempotent FIFO ledger and Paper Portfolio navigation is built; signed-in wiring to `POST /api/paper/orders` is built (2026-12-11, spec [0018](../specs/0018-server-paper-trading.md) follow-up): one idempotency key per quote, server fill copy from the response, 409/422/offline errors surfaced, quote kept for safe retry. Verified live in the web build (signed-in UI buy of 0.05 SOL at spot, zero fee stated, balance/position updated from the server); formal GA `/check verify` on a native/dev build remains open.
 - [ ] Verify it: `/check verify Paper order preview`
 - [x] Test it: `/test Paper order preview` (device wallet and FIFO ledger logic in `tests/portfolio/wallet.test.ts` and `paper-ledger.test.ts`; signed-in server client coverage in `tests/paper/server-client.test.ts`; part of the 204 test logic suite; screen level GA verify still owed on a native/dev build)
-- [ ] Review it (fresh model): `/check review Paper order preview`
+- [x] Review it (fresh model): `/check review Paper order preview` (findings in `docs/reviews/2026-12-11-main-paper-wiring.md`; verdict Changes requested, 0 blockers, 3 majors; fresh subagent session, same harness model family, independence limited)
 - [ ] Document it: `/document Paper order preview`
 
 ### 15. Portfolio and accounting · in-progress · assumed decision (spec 0006) · GA

@@ -117,7 +117,7 @@ Show service health, device connectivity, and sanitized personal activity in one
   - [ ] Link Status from Settings and handle partial failures, stale data, and privacy boundaries (**AC-1**, **AC-4**, **AC-8**, **AC-9**, **AC-10**). Settings link, partial-failure and stale handling done; the signed-in Activity feed now expires the local session on definitive server rejection and the root layout clears the query cache on session end (filters/paging still owed).
 - [ ] Verify it: `/check verify Status center` (pending the Activity feed; Server/Network sections verified live earlier)
 - [x] Test it: `/test Status center` (health probe logic in `tests/status/probes.test.ts`, part of the 204 test logic suite; screen-level GA verify still owed)
-- [ ] Review it (fresh model): `/check review Status center`
+- [x] Review it (fresh model): `/check review Status center` (findings in `docs/reviews/2026-12-11-main-paper-wiring.md`; verdict Changes requested, 0 blockers, 3 majors; fresh subagent session, same harness model family, independence limited)
 - [ ] Document it: `/document Status center`
 
 ### 35. AI Bot tab shell · in-progress
