@@ -68,3 +68,15 @@ export function sumLamportsOrNull(values: (bigint | null)[]): bigint | null {
   if (values.some((value) => value === null)) return null;
   return values.reduce<bigint>((total, value) => total + (value ?? 0n), 0n);
 }
+
+/**
+ * Realized P&L total over every ledger position, including closed
+ * zero-quantity positions that retain realized profit or loss.
+ * Summing held positions only would fabricate a zero after a user
+ * sells everything.
+ */
+export function sumRealizedPnlLamports(
+  positions: readonly { realizedPnlLamports: string }[],
+): bigint {
+  return positions.reduce<bigint>((total, position) => total + BigInt(position.realizedPnlLamports), 0n);
+}

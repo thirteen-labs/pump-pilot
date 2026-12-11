@@ -94,6 +94,14 @@ describe('deriveLivePositions', () => {
     });
   });
 
+  it('omits fully closed positions from the holdings list', () => {
+    const positions = deriveLivePositions([
+      entry({ activityType: 'buy', quantityDeltaAtomic: '100000', valueSolLamports: SOL.toString(), occurredAt: new Date('2026-01-01T00:00:00Z') }),
+      entry({ activityType: 'sell', quantityDeltaAtomic: '-100000', valueSolLamports: (2n * SOL).toString(), occurredAt: new Date('2026-01-02T00:00:00Z') }),
+    ]);
+    expect(positions).toEqual([]);
+  });
+
   it('ignores SOL cash and network-fee rows and other source kinds', () => {
     const positions = deriveLivePositions([
       entry({ normalizedMint: 'SOL', sourceMint: 'SOL', activityType: 'network_fee', quantityDeltaAtomic: '-5000' }),

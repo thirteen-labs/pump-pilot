@@ -365,18 +365,19 @@ export class SolanaRpcClient {
 
   /**
    * Finalized signatures for a wallet address, newest first (spec 0006
-   * live sync). Only finalized entries are returned by this commitment,
-   * so the sync never commits unconfirmed activity.
+   * live sync). `getSignaturesForAddress` has no commitment option, so
+   * finalized-only is enforced client-side: entries the RPC explicitly
+   * reports as other than finalized are dropped instead of wedging the
+   * sync on an unfinalized head transaction. Entries with no reported
+   * confirmation status are kept for provider compatibility; the
+   * finalized `getWalletTransaction` read still gates every commit.
    */
   async getWalletSignatures(
     address: string,
     before: string | null,
     limit: number,
   ): Promise<WalletSignatureInfo[]> {
-    const options: { commitment: string; limit: number; before?: string } = {
-      commitment: 'finalized',
-      limit,
-    };
+    const options: { limit: number; before?: string } = { limit };
     if (before) options.before = before;
 
     const signatures = await this.request(
@@ -384,11 +385,18 @@ export class SolanaRpcClient {
       [address, options],
       z.array(walletSignatureInfoSchema),
     );
-    return signatures.map((entry) => ({
-      signature: entry.signature,
-      slot: entry.slot,
-      blockTime: entry.blockTime ?? null,
-    }));
+    return signatures
+      .filter(
+        (entry) =>
+          entry.confirmationStatus === undefined ||
+          entry.confirmationStatus === null ||
+          entry.confirmationStatus === 'finalized',
+      )
+      .map((entry) => ({
+        signature: entry.signature,
+        slot: entry.slot,
+        blockTime: entry.blockTime ?? null,
+      }));
   }
 
   /** Finalized transaction with balance facts, or null when unavailable. */

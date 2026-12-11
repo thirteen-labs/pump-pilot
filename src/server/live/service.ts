@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 
 import type { MarketToken } from '../../features/market/contracts';
 import { estimateSolForTokenAtomic, type TokenPrice } from '../../features/market/price';
@@ -17,6 +17,7 @@ import {
   parseSolanaPublicKey,
   shortAddressLabel,
 } from '../../features/portfolio/wallet';
+import { mapWithConcurrency } from '../concurrency';
 import type { MarketDatabase } from '../database/client';
 import {
   marketTokens,
@@ -312,15 +313,33 @@ export function createLiveService({ db, readSpotPrice, now = () => new Date() }:
     options: { limit: number; cursor?: string },
   ) {
     const portfolio = await ensureLivePortfolio(userId);
+    // FIFO derivation needs the complete live_chain history for this
+    // portfolio, so the input cannot be paged before deriving. Keep
+    // the read lean and deterministic: project only derivation fields
+    // and order by ledger time/index. Valuation below is bounded to
+    // the returned page and runs with capped concurrency.
     const entries = await db
-      .select()
+      .select({
+        activityType: portfolioLedgerEntries.activityType,
+        sourceKind: portfolioLedgerEntries.sourceKind,
+        sourceKey: portfolioLedgerEntries.sourceKey,
+        entryIndex: portfolioLedgerEntries.entryIndex,
+        normalizedMint: portfolioLedgerEntries.normalizedMint,
+        sourceMint: portfolioLedgerEntries.sourceMint,
+        tokenDecimals: portfolioLedgerEntries.tokenDecimals,
+        quantityDeltaAtomic: portfolioLedgerEntries.quantityDeltaAtomic,
+        valueSolLamports: portfolioLedgerEntries.valueSolLamports,
+        swapFeeLamports: portfolioLedgerEntries.swapFeeLamports,
+        occurredAt: portfolioLedgerEntries.occurredAt,
+      })
       .from(portfolioLedgerEntries)
       .where(
         and(
           eq(portfolioLedgerEntries.portfolioId, portfolio.id),
           eq(portfolioLedgerEntries.sourceKind, 'live_chain'),
         ),
-      );
+      )
+      .orderBy(asc(portfolioLedgerEntries.occurredAt), asc(portfolioLedgerEntries.entryIndex));
     const derived = deriveLivePositions(entries);
 
     let start = 0;
@@ -347,8 +366,7 @@ export function createLiveService({ db, readSpotPrice, now = () => new Date() }:
       for (const row of rows) metaByMint.set(row.mint, row);
     }
 
-    const positions = [];
-    for (const position of page) {
+    const valuations = await mapWithConcurrency(page, 4, async (position) => {
       const meta = metaByMint.get(position.normalizedMint);
       let marketValueLamports: bigint | null = null;
       let priceStatus: 'fresh' | 'stale' | 'unpriced' = 'unpriced';
@@ -384,6 +402,13 @@ export function createLiveService({ db, readSpotPrice, now = () => new Date() }:
           marketValueLamports = null;
         }
       }
+      return { marketValueLamports, priceStatus, priceObservedAt };
+    });
+
+    const positions = [];
+    for (const [positionIndex, position] of page.entries()) {
+      const meta = metaByMint.get(position.normalizedMint);
+      const { marketValueLamports, priceStatus, priceObservedAt } = valuations[positionIndex]!;
 
       const heldQuantity = position.quantityAtomic;
       const knownBasisQuantity =

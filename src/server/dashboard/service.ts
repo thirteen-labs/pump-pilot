@@ -8,6 +8,7 @@ import {
 } from '../../features/home/contracts';
 import type { MarketToken } from '../../features/market/contracts';
 import { estimateSolForTokenAtomic, type TokenPrice } from '../../features/market/price';
+import { mapWithConcurrency } from '../concurrency';
 import type { MarketDatabase } from '../database/client';
 import { marketTokens, portfolioLedgerEntries, portfolios } from '../database/schema';
 import { getMarketToken } from '../market/repository';
@@ -17,6 +18,7 @@ import {
   sortActivityPreviews,
   sortPositionPreviews,
   sumLamportsOrNull,
+  sumRealizedPnlLamports,
 } from './derive';
 
 /**
@@ -98,9 +100,7 @@ export function createDashboardService({ db, paper, readSpotPrice, now = () => n
       // Value each held position from its live spot read. A missing token
       // row or an RPC failure leaves that position unvalued (null), it
       // does not fail the whole section.
-      const valuations: { valueLamports: bigint | null; valuationAsOf: string | null }[] = [];
-      const previews: DashboardPositionPreview[] = [];
-      for (const position of held) {
+      const valued = await mapWithConcurrency(held, 4, async (position) => {
         let valueLamports: bigint | null = null;
         let valuationAsOf: string | null = null;
         const token = await getMarketToken(db, position.mint);
@@ -117,8 +117,7 @@ export function createDashboardService({ db, paper, readSpotPrice, now = () => n
             valuationAsOf = null;
           }
         }
-        valuations.push({ valueLamports, valuationAsOf });
-        previews.push({
+        const preview: DashboardPositionPreview = {
           normalizedMint: position.mint,
           displayLabel: position.symbol || position.name || shortMintLabel(position.mint),
           exposureSol: valueLamports === null ? null : lamportsToSolDecimal(valueLamports),
@@ -127,8 +126,14 @@ export function createDashboardService({ db, paper, readSpotPrice, now = () => n
               ? null
               : lamportsToSolDecimal(valueLamports - BigInt(position.costBasisLamports)),
           valuationAsOf,
-        });
-      }
+        };
+        return { valueLamports, valuationAsOf, preview };
+      });
+      const valuations = valued.map((entry) => ({
+        valueLamports: entry.valueLamports,
+        valuationAsOf: entry.valuationAsOf,
+      }));
+      const previews = valued.map((entry) => entry.preview);
 
       const exposureTotal = sumLamportsOrNull(valuations.map((v) => v.valueLamports));
       const unrealizedTotal =
@@ -139,16 +144,21 @@ export function createDashboardService({ db, paper, readSpotPrice, now = () => n
                 total + (valuation.valueLamports ?? 0n) - BigInt(held[index]!.costBasisLamports),
               0n,
             );
-      const realizedTotal = held.reduce<bigint>(
-        (total, position) => total + BigInt(position.realizedPnlLamports),
-        0n,
-      );
+      // Realized P&L spans every ledger position, including closed
+      // zero-quantity positions; held-only would reset to a fabricated
+      // zero once a user sells everything.
+      const realizedTotal = sumRealizedPnlLamports(account.positions);
 
       const sorted = sortPositionPreviews(previews).slice(0, 5);
-      const newestPositionMs = held.reduce<number>(
+      const newestLedgerMs = held.reduce<number>(
         (maxMs, position) => Math.max(maxMs, latestByMint.get(position.mint)?.getTime() ?? 0),
         0,
       );
+      const newestValuationMs = valuations.reduce<number>((maxMs, valuation) => {
+        const valuationMs = valuation.valuationAsOf ? Date.parse(valuation.valuationAsOf) : 0;
+        return Number.isFinite(valuationMs) ? Math.max(maxMs, valuationMs) : maxMs;
+      }, 0);
+      const newestPositionMs = Math.max(newestLedgerMs, newestValuationMs);
       const positionsAsOf =
         held.length === 0 || newestPositionMs === 0
           ? readAtIso

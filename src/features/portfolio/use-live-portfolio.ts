@@ -15,12 +15,14 @@ import {
   fetchLivePositions,
   flattenLiveHistory,
   flattenLivePositions,
+  invalidateLiveQueries,
+  LIVE_HISTORY_QUERY_KEY,
+  LIVE_POSITIONS_QUERY_KEY,
   requestLiveSync,
   setLiveWallet,
 } from './server-client';
 
-export const LIVE_POSITIONS_QUERY_KEY = 'live-positions';
-export const LIVE_HISTORY_QUERY_KEY = 'live-history';
+export { invalidateLiveQueries, LIVE_HISTORY_QUERY_KEY, LIVE_POSITIONS_QUERY_KEY };
 
 /**
  * Read-only Live wallet tracking for signed-in users (spec 0006).
@@ -91,21 +93,23 @@ export function useLivePortfolio(options: { pageSize?: number } = {}) {
   });
 
   const setWallet = useCallback(
-    async (walletAddress: string): Promise<LiveSyncResult> =>
-      withToken((token) => setLiveWallet(token, walletAddress)),
-    [withToken],
+    async (walletAddress: string): Promise<LiveSyncResult> => {
+      const result = await withToken((token) => setLiveWallet(token, walletAddress));
+      invalidateLiveQueries(queryClient);
+      return result;
+    },
+    [queryClient, withToken],
   );
 
-  const requestSync = useCallback(
-    async (): Promise<LiveSyncResult> =>
-      withToken((token) => requestLiveSync(token)),
-    [withToken],
-  );
+  const requestSync = useCallback(async (): Promise<LiveSyncResult> => {
+    const result = await withToken((token) => requestLiveSync(token));
+    invalidateLiveQueries(queryClient);
+    return result;
+  }, [queryClient, withToken]);
 
   const removeLivePortfolio = useCallback(async (): Promise<void> => {
     await withToken((token) => deleteLivePortfolio(token));
-    void queryClient.invalidateQueries({ queryKey: [LIVE_POSITIONS_QUERY_KEY] });
-    void queryClient.invalidateQueries({ queryKey: [LIVE_HISTORY_QUERY_KEY] });
+    invalidateLiveQueries(queryClient);
   }, [queryClient, withToken]);
 
   const positionsPages = positionsQuery.data?.pages;

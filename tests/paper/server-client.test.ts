@@ -225,6 +225,15 @@ describe('PaperCashKeyStore', () => {
     store.clear('deposit', '1000000000');
     expect(store.keyFor('deposit', '1000000000')).not.toBe(first);
   });
+
+  it('never evicts an unresolved intent key', () => {
+    const store = new PaperCashKeyStore();
+    const first = store.keyFor('deposit', '1000000000');
+    for (let index = 0; index < 200; index += 1) {
+      store.keyFor('deposit', String(2_000_000_000 + index));
+    }
+    expect(store.keyFor('deposit', '1000000000')).toBe(first);
+  });
 });
 
 describe('page flattening', () => {

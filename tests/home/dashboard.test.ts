@@ -12,6 +12,7 @@ import {
   sortActivityPreviews,
   sortPositionPreviews,
   sumLamportsOrNull,
+  sumRealizedPnlLamports,
 } from '../../src/server/dashboard/derive';
 
 const AS_OF = '2026-12-11T10:00:00.000Z';
@@ -77,6 +78,18 @@ describe('dashboard pure derivations', () => {
     expect(sumLamportsOrNull([])).toBe(0n);
     expect(sumLamportsOrNull([1n, 2n])).toBe(3n);
     expect(sumLamportsOrNull([1n, null])).toBeNull();
+  });
+
+  it('includes closed zero-quantity positions in realized P&L', () => {
+    expect(
+      sumRealizedPnlLamports([
+        { realizedPnlLamports: '500000000' },
+        { realizedPnlLamports: '-250000000' },
+      ]),
+    ).toBe(250_000_000n);
+    // A fully closed book still reports its realized result, not zero.
+    expect(sumRealizedPnlLamports([{ realizedPnlLamports: '-750000000' }])).toBe(-750_000_000n);
+    expect(sumRealizedPnlLamports([])).toBe(0n);
   });
 
   it('orders positions by exposure desc, unavailable last, mint asc', () => {

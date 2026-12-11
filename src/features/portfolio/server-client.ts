@@ -35,6 +35,17 @@ import {
  * retries explicitly instead of the transport retrying blindly.
  */
 
+export const LIVE_POSITIONS_QUERY_KEY = 'live-positions';
+export const LIVE_HISTORY_QUERY_KEY = 'live-history';
+
+/** Refreshes both Live reads after a wallet or sync mutation succeeds. */
+export function invalidateLiveQueries(queryClient: {
+  invalidateQueries: (filters: { queryKey: [string] }) => unknown;
+}): void {
+  void queryClient.invalidateQueries({ queryKey: [LIVE_POSITIONS_QUERY_KEY] });
+  void queryClient.invalidateQueries({ queryKey: [LIVE_HISTORY_QUERY_KEY] });
+}
+
 /** Display form for a mint in compact lists: `ABCD…wxyz`. */
 export function shortMintLabel(mint: string): string {
   return mint.length > 10 ? `${mint.slice(0, 4)}…${mint.slice(-4)}` : mint;
@@ -277,12 +288,13 @@ export function createPaperIdempotencyKey(
  * answers duplicate), and revisiting an intent after other moves still
  * reuses the original key, so an ambiguous failure followed by edits
  * cannot double-move cash. Cleared per intent after a confirmed
- * success so the next identical move is a new intent. The map is
- * capped so a long session cannot grow it without bound.
+ * success so the next identical move is a new intent. Entries are
+ * never evicted: dropping an unresolved intent's key would mint a
+ * fresh one on revisit and reopen the double-move this store exists
+ * to prevent. The map is session-scoped and each entry is a tiny
+ * string pair, so retaining unresolved intents is the safe bound.
  */
 export class PaperCashKeyStore {
-  private static readonly MAX_ENTRIES = 50;
-
   private readonly keys = new Map<string, string>();
 
   keyFor(direction: 'deposit' | 'withdraw', amountLamports: string): string {
@@ -291,11 +303,6 @@ export class PaperCashKeyStore {
     if (existing) return existing;
     const key = createPaperIdempotencyKey('cash');
     this.keys.set(fingerprint, key);
-    while (this.keys.size > PaperCashKeyStore.MAX_ENTRIES) {
-      const oldest = this.keys.keys().next().value;
-      if (oldest === undefined) break;
-      this.keys.delete(oldest);
-    }
     return key;
   }
 

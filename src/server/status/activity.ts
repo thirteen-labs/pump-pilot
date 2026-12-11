@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or } from 'drizzle-orm';
 
 import {
   ACTIVITY_CATEGORIES,
@@ -57,7 +57,7 @@ export function createStatusActivityService({ db, now = () => new Date() }: Stat
             lt(paperOrders.occurredAt, new Date(mark.occurredAt)),
             and(
               eq(paperOrders.occurredAt, new Date(mark.occurredAt)),
-              lt(paperOrders.id, mark.id),
+              gt(paperOrders.id, mark.id),
             ),
           ),
         )
@@ -66,7 +66,7 @@ export function createStatusActivityService({ db, now = () => new Date() }: Stat
       .select()
       .from(paperOrders)
       .where(conditions)
-      .orderBy(desc(paperOrders.occurredAt), desc(paperOrders.id))
+      .orderBy(desc(paperOrders.occurredAt), asc(paperOrders.id))
       .limit(limit + 1);
   }
 
@@ -87,7 +87,7 @@ export function createStatusActivityService({ db, now = () => new Date() }: Stat
             lt(portfolioLedgerEntries.occurredAt, new Date(mark.occurredAt)),
             and(
               eq(portfolioLedgerEntries.occurredAt, new Date(mark.occurredAt)),
-              lt(portfolioLedgerEntries.sourceKey, mark.id),
+              gt(portfolioLedgerEntries.sourceKey, mark.id),
             ),
           ),
         )
@@ -96,7 +96,7 @@ export function createStatusActivityService({ db, now = () => new Date() }: Stat
       .select()
       .from(portfolioLedgerEntries)
       .where(conditions)
-      .orderBy(desc(portfolioLedgerEntries.occurredAt), desc(portfolioLedgerEntries.sourceKey))
+      .orderBy(desc(portfolioLedgerEntries.occurredAt), asc(portfolioLedgerEntries.sourceKey))
       .limit(limit + 1);
   }
 

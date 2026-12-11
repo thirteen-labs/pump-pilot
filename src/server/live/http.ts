@@ -1,6 +1,7 @@
 import { authError, callerKey } from '../auth/http';
 import { readServerConfig } from '../config';
 import { getDatabase } from '../database/client';
+import { safeErrorMessage } from '../logging';
 import { SolanaRpcClient, SolanaRpcError } from '../market/solana-rpc';
 import { readTokenSpotPrice } from '../market/spot-price';
 import { createRateLimiter } from '../status/rate-limit';
@@ -41,6 +42,7 @@ export function liveErrorResponse(error: unknown, event: string): Response {
         event,
         code: error.code,
         errorName: error.name,
+        message: safeErrorMessage(error),
       }));
     }
     return authError(error.status, error.code, error.message, error.retryAfterSeconds
@@ -52,6 +54,7 @@ export function liveErrorResponse(error: unknown, event: string): Response {
       level: 'error',
       event,
       errorName: error.name,
+      message: safeErrorMessage(error),
       rpcFailure: true,
     }));
     return authError(503, 'LIVE_PRICE_UNAVAILABLE', 'Live valuation is temporarily unavailable. Try again.');
@@ -60,6 +63,7 @@ export function liveErrorResponse(error: unknown, event: string): Response {
     level: 'error',
     event,
     errorName: error instanceof Error ? error.name : 'UnknownError',
+    message: safeErrorMessage(error),
   }));
-  return authError(503, 'LIVE_UNAVAILABLE', 'Live portfolio is temporarily unavailable.');
+  return authError(503, 'PORTFOLIO_UNAVAILABLE', 'Live portfolio is unavailable.');
 }

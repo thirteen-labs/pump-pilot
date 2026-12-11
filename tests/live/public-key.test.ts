@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   flattenLiveHistory,
   flattenLivePositions,
+  invalidateLiveQueries,
+  LIVE_HISTORY_QUERY_KEY,
+  LIVE_POSITIONS_QUERY_KEY,
   liveApiErrorMessage,
 } from '../../src/features/portfolio/server-client';
 import {
@@ -103,6 +106,17 @@ describe('live client flattening and errors', () => {
     };
     const history: LiveHistoryPage = { activity: [item], nextCursor: null };
     expect(flattenLiveHistory([history, history])).toHaveLength(1);
+  });
+
+  it('invalidates both live query keys after a mutation', () => {
+    const invalidated: string[] = [];
+    invalidateLiveQueries({
+      invalidateQueries: ({ queryKey }) => {
+        invalidated.push(queryKey[0]);
+        return Promise.resolve();
+      },
+    });
+    expect(invalidated).toEqual([LIVE_POSITIONS_QUERY_KEY, LIVE_HISTORY_QUERY_KEY]);
   });
 
   it('maps sync cooldown and conflict codes to user copy', () => {

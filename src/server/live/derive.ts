@@ -184,7 +184,9 @@ export function deriveLivePositions(entries: readonly LedgerEntryLike[]): Derive
           ? 'known'
           : 'unknown';
 
-    if (quantityAtomic === 0n && (!realized || realized.known === 0n)) continue;
+    // Positions are holdings. Fully closed lots stay visible in
+    // history and realized results, not as zero-quantity rows here.
+    if (quantityAtomic === 0n) continue;
     const meta = metaByMint.get(mint)!;
     positions.push({
       normalizedMint: mint,

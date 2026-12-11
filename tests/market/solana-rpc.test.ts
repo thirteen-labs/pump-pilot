@@ -41,6 +41,34 @@ describe('SolanaRpcClient', () => {
     expect(request.params[0]).toBe(PUMP_PROGRAM_ADDRESS);
   });
 
+  it('keeps only finalized wallet signatures and sends no commitment option', async () => {
+    const fetchImplementation = vi.fn<FetchImplementation>()
+      .mockResolvedValueOnce(jsonResponse({
+        jsonrpc: '2.0',
+        id: 1,
+        result: [
+          { signature: 'confirmed-head', slot: 3, blockTime: 300, confirmationStatus: 'confirmed', err: null },
+          { signature: 'finalized-one', slot: 2, blockTime: 200, confirmationStatus: 'finalized', err: null },
+          { signature: 'no-status', slot: 1, blockTime: 100, err: null },
+        ],
+      }));
+    const rpc = new SolanaRpcClient(
+      'https://rpc.example.invalid',
+      fetchImplementation,
+    );
+
+    await expect(rpc.getWalletSignatures('SomeWallet1111111111111111111111111111111', null, 10))
+      .resolves.toEqual([
+        { signature: 'finalized-one', slot: 2, blockTime: 200 },
+        { signature: 'no-status', slot: 1, blockTime: 100 },
+      ]);
+
+    const request = JSON.parse(String(fetchImplementation.mock.calls[0][1]?.body)) as {
+      params: [string, Record<string, unknown>];
+    };
+    expect(request.params[1]).toEqual({ limit: 10 });
+  });
+
   it('rejects an RPC response with a mismatched request identifier', async () => {
     const rpc = new SolanaRpcClient(
       'https://rpc.example.invalid',
