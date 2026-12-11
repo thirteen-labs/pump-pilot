@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -268,13 +269,119 @@ export const portfolioLedgerEntries = pgTable(
   ],
 );
 
+export const trackedWallets = pgTable(
+  'tracked_wallets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    walletAddress: text('wallet_address').notNull(),
+    label: text('label'),
+    syncState: text('sync_state').notNull().default('queued'),
+    lastSyncRequestedAt: timestamp('last_sync_requested_at', { withTimezone: true }),
+    lastResumeCursor: text('last_resume_cursor'),
+    lastResumeBoundary: text('last_resume_boundary'),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    lastHeadSignature: text('last_head_signature'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('tracked_wallets_owner_address_uidx').on(table.ownerUserId, table.walletAddress),
+    index('tracked_wallets_owner_idx').on(table.ownerUserId),
+    check('tracked_wallets_label_len', sql`${table.label} IS NULL OR length(${table.label}) <= 64`),
+    check(
+      'tracked_wallets_sync_state',
+      sql`${table.syncState} IN ('queued', 'running', 'ready', 'incomplete', 'failed')`,
+    ),
+  ],
+);
+
+export const trackedWalletTrades = pgTable(
+  'tracked_wallet_trades',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    trackedWalletId: uuid('tracked_wallet_id')
+      .notNull()
+      .references(() => trackedWallets.id, { onDelete: 'cascade' }),
+    signature: text('signature').notNull(),
+    entryIndex: integer('entry_index').notNull(),
+    sourceFingerprint: text('source_fingerprint').notNull(),
+    normalizedMint: text('normalized_mint').notNull(),
+    sourceMint: text('source_mint'),
+    tokenDecimals: integer('token_decimals').notNull(),
+    quantityDeltaAtomic: text('quantity_delta_atomic').notNull(),
+    valueSolLamports: text('value_sol_lamports'),
+    swapFeeLamports: text('swap_fee_lamports'),
+    basisStatus: text('basis_status').notNull().default('unknown'),
+    activityType: text('activity_type').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('tracked_wallet_trades_identity_uidx').on(
+      table.trackedWalletId,
+      table.signature,
+      table.entryIndex,
+    ),
+    index('tracked_wallet_trades_wallet_occurred_idx').on(
+      table.trackedWalletId,
+      table.occurredAt.desc(),
+    ),
+    check('tracked_wallet_trades_entry_index_nonnegative', sql`${table.entryIndex} >= 0`),
+    check(
+      'tracked_wallet_trades_activity_type',
+      sql`${table.activityType} IN ('buy', 'sell', 'transfer_in', 'transfer_out', 'network_fee', 'unknown')`,
+    ),
+    check(
+      'tracked_wallet_trades_basis_status',
+      sql`${table.basisStatus} IN ('known', 'partial', 'unknown', 'not_applicable')`,
+    ),
+    check(
+      'tracked_wallet_trades_token_decimals_range',
+      sql`${table.tokenDecimals} >= 0 AND ${table.tokenDecimals} <= 18`,
+    ),
+    check('tracked_wallet_trades_quantity_signed', sql`${table.quantityDeltaAtomic} ~ '^-?[0-9]+$'`),
+  ],
+);
+
+export const trackedWalletMetrics = pgTable(
+  'tracked_wallet_metrics',
+  {
+    trackedWalletId: uuid('tracked_wallet_id')
+      .primaryKey()
+      .references(() => trackedWallets.id, { onDelete: 'cascade' }),
+    closedTradeCount: integer('closed_trade_count').notNull().default(0),
+    totalTradeCount: integer('total_trade_count').notNull().default(0),
+    winCount: integer('win_count').notNull().default(0),
+    lossCount: integer('loss_count').notNull().default(0),
+    realizedKnownLamports: text('realized_known_lamports'),
+    basisStatus: text('basis_status').notNull().default('unknown'),
+    averageHoldSeconds: integer('average_hold_seconds'),
+    firstTradeAt: timestamp('first_trade_at', { withTimezone: true }),
+    lastTradeAt: timestamp('last_trade_at', { withTimezone: true }),
+    lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
+    eligible: boolean('eligible').notNull().default(false),
+    historyIncomplete: boolean('history_incomplete').notNull().default(false),
+    computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'tracked_wallet_metrics_basis_status',
+      sql`${table.basisStatus} IN ('known', 'partial', 'unknown')`,
+    ),
+  ],
+);
+
 export const portfolioJobs = pgTable(
   'portfolio_jobs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    portfolioId: uuid('portfolio_id')
-      .notNull()
-      .references(() => portfolios.id, { onDelete: 'cascade' }),
+    portfolioId: uuid('portfolio_id').references(() => portfolios.id, { onDelete: 'cascade' }),
+    trackedWalletId: uuid('tracked_wallet_id').references(() => trackedWallets.id, {
+      onDelete: 'cascade',
+    }),
     jobType: text('job_type').notNull(),
     dedupeKey: text('dedupe_key'),
     status: text('status').notNull().default('queued'),
@@ -295,6 +402,10 @@ export const portfolioJobs = pgTable(
       'portfolio_jobs_status',
       sql`${table.status} IN ('queued', 'running', 'retry_wait', 'completed', 'failed')`,
     ),
+    check(
+      'portfolio_jobs_exactly_one_subject',
+      sql`(${table.portfolioId} IS NOT NULL)::integer + (${table.trackedWalletId} IS NOT NULL)::integer = 1`,
+    ),
   ],
 );
 
@@ -306,6 +417,9 @@ export const portfolioAuditEvents = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     portfolioId: uuid('portfolio_id').references(() => portfolios.id, { onDelete: 'set null' }),
+    trackedWalletId: uuid('tracked_wallet_id').references(() => trackedWallets.id, {
+      onDelete: 'set null',
+    }),
     // Event names only: wallet addresses and transaction details are
     // never stored here (spec 0006 AC-8).
     eventType: text('event_type').notNull(),
@@ -315,8 +429,8 @@ export const portfolioAuditEvents = pgTable(
     index('portfolio_audit_created_idx').on(table.createdAt),
     index('portfolio_audit_owner_created_idx').on(table.ownerUserId, table.createdAt.desc()),
     check(
-      'portfolio_audit_event_type',
-      sql`${table.eventType} IN ('wallet_address_set', 'sync_requested', 'portfolio_deleted')`,
+      'portfolio_audit_events_event_type_check',
+      sql`${table.eventType} IN ('wallet_address_set', 'sync_requested', 'portfolio_deleted', 'tracked_wallet.added', 'tracked_wallet.sync_requested', 'tracked_wallet.deleted')`,
     ),
   ],
 );

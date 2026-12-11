@@ -1,3 +1,4 @@
+import { router, type Href } from 'expo-router';
 import { Clock, Coins, Lock } from 'iconoir-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -31,6 +32,8 @@ import {
   shortMintLabel,
 } from '@/features/portfolio/server-client';
 import { useLivePortfolio } from '@/features/portfolio/use-live-portfolio';
+import { trackedApiErrorMessage } from '@/features/tracked-wallet/server-client';
+import { useTrackedWallets } from '@/features/tracked-wallet/use-tracked-wallets';
 import { usePaperAccount } from '@/features/portfolio/use-paper-account';
 import { useServerPaperAccount } from '@/features/portfolio/use-server-paper';
 import type { ApiError } from '@/services/data-api';
@@ -574,7 +577,216 @@ function LiveSections({ live }: LiveSectionsProps) {
           />
         )}
       </View>
+
+      <WatchedWalletsSection />
     </>
+  );
+}
+
+/**
+ * Watched wallets (spec 0020): add public addresses to a watch list,
+ * see honest behaviour metrics and the eligibility badge, and open
+ * one wallet for its saved trades. Signed in only (the parent Live
+ * sections already gate signed-out use).
+ */
+function WatchedWalletsSection() {
+  const { palette } = useAppearance();
+  const styles = usePaletteStyles(createStyles);
+  const watched = useTrackedWallets();
+  const [addressInput, setAddressInput] = useState('');
+  const [labelInput, setLabelInput] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const addWallet = useCallback(async () => {
+    const parsed = parseSolanaPublicKey(addressInput);
+    if (!parsed.ok) {
+      setFormError(parsed.error);
+      return;
+    }
+    const label = labelInput.trim();
+    if (label.length > 64) {
+      setFormError('Labels can be at most 64 characters.');
+      return;
+    }
+    setFormError(null);
+    setSaving(true);
+    try {
+      await watched.addWallet({ walletAddress: parsed.address, label: label.length > 0 ? label : undefined });
+      setAddressInput('');
+      setLabelInput('');
+    } catch (error) {
+      setFormError(trackedApiErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }, [addressInput, labelInput, watched]);
+
+  return (
+    <View style={styles.section}>
+      <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
+        Watched wallets
+      </ObsidianText>
+      <ObsidianSurface>
+        <ObsidianText variant="bodySecondary">
+          Paste a public address to study a wallet. Metrics rebuild from its saved trades after
+          each completed sync, and eligibility needs real history. You can watch at most 25
+          wallets.
+        </ObsidianText>
+        <View style={styles.form}>
+          <ObsidianText variant="label">Wallet address</ObsidianText>
+          <TextInput
+            accessibilityLabel="Watched wallet address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!saving}
+            onChangeText={(value) => {
+              setAddressInput(value);
+              setFormError(null);
+            }}
+            onSubmitEditing={() => void addWallet()}
+            placeholder="Public address (read-only)"
+            placeholderTextColor={palette.colors.textMuted}
+            returnKeyType="done"
+            style={styles.amountInput}
+            value={addressInput}
+          />
+          <ObsidianText variant="label">Label (optional)</ObsidianText>
+          <TextInput
+            accessibilityLabel="Watched wallet label"
+            autoCapitalize="sentences"
+            autoCorrect={false}
+            editable={!saving}
+            maxLength={64}
+            onChangeText={(value) => {
+              setLabelInput(value);
+              setFormError(null);
+            }}
+            onSubmitEditing={() => void addWallet()}
+            placeholder="Nickname for this wallet"
+            placeholderTextColor={palette.colors.textMuted}
+            returnKeyType="done"
+            style={styles.amountInput}
+            value={labelInput}
+          />
+          {formError ? (
+            <ObsidianText accessibilityLiveRegion="polite" style={styles.errorText} variant="supporting">
+              {formError}
+            </ObsidianText>
+          ) : null}
+          <View style={styles.formActions}>
+            <Pressable
+              accessibilityLabel="Add watched wallet"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: saving || !addressInput.trim() }}
+              disabled={saving || !addressInput.trim()}
+              onPress={() => void addWallet()}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+                (saving || !addressInput.trim()) && styles.controlDisabled,
+              ]}
+            >
+              <ObsidianText style={styles.primaryButtonLabel} variant="label">
+                {saving ? 'Adding…' : 'Add wallet'}
+              </ObsidianText>
+            </Pressable>
+          </View>
+        </View>
+      </ObsidianSurface>
+
+      {watched.error && watched.entries === null ? (
+        <ObsidianSurface>
+          <ObsidianText accessibilityLiveRegion="polite" variant="supporting">
+            Watched wallets could not be loaded. {trackedApiErrorMessage(watched.error)}
+          </ObsidianText>
+          <Pressable
+            accessibilityLabel="Retry loading watched wallets"
+            accessibilityRole="button"
+            onPress={watched.refresh}
+            style={({ pressed }) => [
+              styles.ghostButton,
+              styles.retryButton,
+              pressed && styles.walletActionPressed,
+            ]}
+          >
+            <ObsidianText variant="label">Retry</ObsidianText>
+          </Pressable>
+        </ObsidianSurface>
+      ) : watched.entries === null ? (
+        <EmptyStateCard
+          description="Loading your watched wallets."
+          icon={<ActivityIndicator color={palette.colors.accent} />}
+          title="Loading watched wallets"
+        />
+      ) : watched.entries.length > 0 ? (
+        <>
+          {watched.error ? (
+            <ObsidianText accessibilityLiveRegion="polite" variant="muted">
+              Showing your last loaded watched wallets. The latest refresh failed, so values may
+              be out of date.
+            </ObsidianText>
+          ) : null}
+          <ObsidianSurface>
+            <View style={styles.activityList}>
+              {watched.entries.map((entry) => (
+                <Pressable
+                  accessibilityHint="Opens metrics and saved trades for this wallet"
+                  accessibilityLabel={`Open watched wallet ${entry.label ?? shortAddressLabel(entry.walletAddress)}`}
+                  accessibilityRole="button"
+                  key={entry.id}
+                  onPress={() => router.push(`/tracked-wallet?id=${entry.id}` as Href)}
+                  style={({ pressed }) => [styles.watchedRow, pressed && styles.walletActionPressed]}
+                >
+                  <View style={styles.activityDetails}>
+                    <ObsidianText variant="label">
+                      {entry.label ?? shortAddressLabel(entry.walletAddress)}
+                    </ObsidianText>
+                    <ObsidianText variant="muted">
+                      {entry.metrics.eligible ? 'Eligible · ' : ''}
+                      {entry.metrics.realizedKnownLamports !== null
+                        ? `Realized ${formatSolAmount(entry.metrics.realizedKnownLamports)}`
+                        : 'Realized profit unknown'}
+                    </ObsidianText>
+                    <ObsidianText variant="muted">
+                      {liveSyncStatusLabel(entry.syncState)} · {entry.metrics.closedTradeCount}{' '}
+                      closed trades
+                    </ObsidianText>
+                  </View>
+                  <ObsidianText variant="label">View</ObsidianText>
+                </Pressable>
+              ))}
+            </View>
+          </ObsidianSurface>
+          {watched.hasMore ? (
+            <View style={styles.retryButton}>
+              <Pressable
+                accessibilityLabel="Load more watched wallets"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: watched.isLoadingMore }}
+                disabled={watched.isLoadingMore}
+                onPress={() => void watched.loadMore()}
+                style={({ pressed }) => [
+                  styles.ghostButton,
+                  pressed && styles.walletActionPressed,
+                  watched.isLoadingMore && styles.controlDisabled,
+                ]}
+              >
+                <ObsidianText variant="label">
+                  {watched.isLoadingMore ? 'Loading…' : 'Load more wallets'}
+                </ObsidianText>
+              </Pressable>
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <EmptyStateCard
+          description="No watched wallets yet. Add a public address above and its history syncs in the background."
+          icon={<Coins color={palette.colors.accent} height={palette.spacing.icon} width={palette.spacing.icon} />}
+          title="No watched wallets yet"
+        />
+      )}
+    </View>
   );
 }
 
@@ -1426,6 +1638,14 @@ function createStyles(palette: AppPalette) {
       alignItems: 'flex-end',
       flexShrink: 1,
       gap: palette.spacing.small,
+    },
+    watchedRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: palette.spacing.small,
+      justifyContent: 'space-between',
+      minHeight: palette.spacing.touchTarget,
     },
   });
 }

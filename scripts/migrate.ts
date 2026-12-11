@@ -29,6 +29,7 @@ async function main() {
       '0005_paper_trading.sql',
       '0006_token_holders.sql',
       '0007_live_wallet.sql',
+      '0008_tracked_wallets.sql',
     ];
     await sql.begin(async (transaction) => {
       for (const file of migrations) {

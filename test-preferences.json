@@ -1,5 +1,5 @@
 {
-  "tool": null,
-  "gate": "typecheck+verify",
+  "tool": "vitest",
+  "gate": "typecheck+test:logic+lint",
   "packageManager": "npm"
 }

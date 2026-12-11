@@ -1,7 +1,7 @@
 # 0020. Wallet tracking
 
 **Date**: 2026-12-11
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

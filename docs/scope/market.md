@@ -49,16 +49,16 @@ Track selected wallets, calculate realized P&L and behavior metrics, and require
 
 Spec [0020](../specs/0020-wallet-tracking.md)
 
-- [ ] Build it: `/develop wallet tracking`
-  - [ ] Migration, shared contracts, and pure metrics derivation with portion events (**AC-1**, **AC-3**, **AC-4**, **AC-5**, **AC-6**)
-  - [ ] Tracked wallet service and sync worker subject with completion snapshot rebuild (**AC-1**, **AC-2**, **AC-3**, **AC-7**, **AC-8**, **AC-9**, **AC-10**)
-  - [ ] API routes behind the shared limiter with contract tests (**AC-1**, **AC-6**, **AC-7**)
-  - [ ] Watch list and wallet detail screens with trade drill down (**AC-5**, **AC-6**, **AC-8**)
-  - [ ] End to end proof on the production build, metrics recomputed from saved trades (**AC-2**, **AC-4**, **AC-5**)
+- [x] Build it: `/develop wallet tracking`
+  - [x] Migration, shared contracts, and pure metrics derivation with portion events (**AC-1**, **AC-3**, **AC-4**, **AC-5**, **AC-6**)
+  - [x] Tracked wallet service and sync worker subject with completion snapshot rebuild (**AC-1**, **AC-2**, **AC-3**, **AC-7**, **AC-8**, **AC-9**, **AC-10**)
+  - [x] API routes behind the shared limiter with contract tests (**AC-1**, **AC-6**, **AC-7**)
+  - [x] Watch list and wallet detail screens with trade drill down (**AC-5**, **AC-6**, **AC-8**)
+  - [x] End to end proof on the production build, metrics recomputed from saved trades (**AC-2**, **AC-4**, **AC-5**)
 - [ ] Verify it: `/check verify wallet tracking`
-- [ ] Test it: `/test wallet tracking`
-- [ ] Review it (fresh model): `/check review wallet tracking`
-- [ ] Document it: `/document wallet tracking`
+- [x] Test it: `/test wallet tracking`
+- [x] Review it (fresh model): `/check review wallet tracking`
+- [x] Document it: `/document wallet tracking`
 
 ### 11. Realtime market updates · needs a decision
 

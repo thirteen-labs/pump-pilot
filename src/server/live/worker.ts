@@ -4,7 +4,16 @@ import { and, asc, eq, inArray, lt, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { MarketDatabase } from '../database/client';
-import { portfolioJobs, portfolioLedgerEntries, portfolios } from '../database/schema';
+import {
+  portfolioJobs,
+  portfolioLedgerEntries,
+  portfolios,
+  trackedWalletMetrics,
+  trackedWalletTrades,
+  trackedWallets,
+} from '../database/schema';
+import { SOL_MINT } from '../paper/ledger';
+import { deriveTrackedMetrics } from '../tracked/derive';
 import { safeErrorMessage } from '../logging';
 import { SolanaRpcError, type WalletChainTransaction, type WalletSignatureInfo } from '../market/solana-rpc';
 import { decodeWalletTransaction, type LiveMovement } from './decoder';
@@ -140,15 +149,22 @@ async function claimJob(db: MarketDatabase): Promise<ClaimedJob | null> {
       .returning();
     if (!claimed) return null;
 
-    await tx
-      .update(portfolios)
-      .set({ syncState: 'running' })
-      .where(
-        and(
-          eq(portfolios.id, claimed.portfolioId),
-          eq(portfolios.lifecycleState, 'active'),
-        ),
-      );
+    if (claimed.portfolioId) {
+      await tx
+        .update(portfolios)
+        .set({ syncState: 'running' })
+        .where(
+          and(
+            eq(portfolios.id, claimed.portfolioId),
+            eq(portfolios.lifecycleState, 'active'),
+          ),
+        );
+    } else if (claimed.trackedWalletId) {
+      await tx
+        .update(trackedWallets)
+        .set({ syncState: 'running', updatedAt: now })
+        .where(eq(trackedWallets.id, claimed.trackedWalletId));
+    }
     return claimed;
   });
 }
@@ -166,10 +182,21 @@ async function processJob(
   }
   const { walletAddress } = payload.data;
 
+  const trackedWalletId = job.trackedWalletId;
+  if (trackedWalletId) {
+    await processTrackedJob(rpc, db, { ...job, trackedWalletId }, payload.data, signal);
+    return;
+  }
+  const portfolioId = job.portfolioId;
+  if (!portfolioId) {
+    await finishJob(db, job, 'failed', 'INVALID_JOB_PAYLOAD');
+    return;
+  }
+
   const [portfolio] = await db
     .select()
     .from(portfolios)
-    .where(eq(portfolios.id, job.portfolioId))
+    .where(eq(portfolios.id, portfolioId))
     .limit(1);
   if (!portfolio || portfolio.walletAddress !== walletAddress) {
     // Portfolio deleted or wallet changed under this job: silently done.
@@ -252,7 +279,7 @@ async function processJob(
             ? { lastHeadSignature: headToRestore }
             : {}),
         })
-        .where(eq(portfolios.id, job.portfolioId));
+        .where(eq(portfolios.id, portfolioId));
     });
     console.info(JSON.stringify({
       level: 'info',
@@ -279,7 +306,7 @@ async function processJob(
       await db
         .update(portfolios)
         .set({ syncState: 'queued' })
-        .where(eq(portfolios.id, job.portfolioId));
+        .where(eq(portfolios.id, portfolioId));
       return;
     }
     if (error instanceof LedgerConflictError) {
@@ -295,6 +322,308 @@ async function processJob(
   }
 }
 
+type TrackedPayload = { cursor: string | null; stopAt?: string | null; headMarker?: string | null; walletAddress: string };
+
+async function processTrackedJob(
+  rpc: LiveSyncRpc,
+  db: MarketDatabase,
+  job: ClaimedJob & { trackedWalletId: string },
+  payload: TrackedPayload,
+  signal: AbortSignal,
+): Promise<void> {
+  const { walletAddress } = payload;
+  const trackedWalletId = job.trackedWalletId;
+  const [wallet] = await db
+    .select()
+    .from(trackedWallets)
+    .where(eq(trackedWallets.id, trackedWalletId))
+    .limit(1);
+  if (!wallet || wallet.walletAddress !== walletAddress) {
+    await db
+      .update(portfolioJobs)
+      .set({ status: 'completed', leaseUntil: null, updatedAt: new Date() })
+      .where(eq(portfolioJobs.id, job.id));
+    return;
+  }
+
+  // Honor the stop boundary whenever a payload carries one, even with a
+  // non-null cursor: chained continuations and manual resumes of an
+  // incremental run must stop at the previous head instead of re-reading
+  // the whole already-saved history (spec 0020 AC-2, review major).
+  const stopAt = payload.stopAt ?? null;
+  let headToRestore = payload.headMarker ?? null;
+  let cursor: string | null = payload.cursor;
+  let processed = 0;
+  let exhausted = false;
+  let permanentGap = false;
+  let capped = false;
+
+  try {
+    pages: while (processed < MAX_SIGNATURES_PER_RUN) {
+      if (signal.aborted) throw new SupersededJobError('aborted');
+      const signatures = await rpc.getWalletSignatures(walletAddress, cursor, PAGE_SIZE);
+      if (signatures.length === 0) {
+        exhausted = true;
+        break;
+      }
+      if (headToRestore === null && cursor === null) {
+        headToRestore = signatures[0]!.signature;
+      }
+      for (const info of signatures) {
+        if (stopAt !== null && info.signature === stopAt) {
+          exhausted = true;
+          break pages;
+        }
+        if (processed >= MAX_SIGNATURES_PER_RUN) {
+          capped = true;
+          break pages;
+        }
+        const tx = await rpc.getWalletTransaction(info.signature);
+        const movements = tx ? decodeWalletTransaction(tx, walletAddress) : null;
+        if (!tx || movements === null) {
+          // Poison signature: skip it, advance the cursor past it, and
+          // mark the run (and the snapshot) incomplete. One bad
+          // signature must never block a wallet forever (spec 0020 AC-2).
+          permanentGap = true;
+          await commitTrackedTransaction(db, job, walletAddress, info.signature, []);
+          cursor = info.signature;
+          processed += 1;
+          if (processed % 100 === 0) {
+            await db
+              .update(portfolioJobs)
+              .set({ leaseUntil: new Date(Date.now() + LEASE_MS), updatedAt: new Date() })
+              .where(eq(portfolioJobs.id, job.id));
+          }
+          continue;
+        }
+        await commitTrackedTransaction(db, job, walletAddress, info.signature, movements);
+        cursor = info.signature;
+        processed += 1;
+        if (processed % 100 === 0) {
+          await db
+            .update(portfolioJobs)
+            .set({ leaseUntil: new Date(Date.now() + LEASE_MS), updatedAt: new Date() })
+            .where(eq(portfolioJobs.id, job.id));
+        }
+      }
+      if (signatures.length < PAGE_SIZE) {
+        exhausted = true;
+        break;
+      }
+    }
+    if (!exhausted && processed >= MAX_SIGNATURES_PER_RUN) capped = true;
+    const incompleteRun = permanentGap || capped || !exhausted;
+
+    const finishedAt = new Date();
+    await db.transaction(async (tx) => {
+      const trades = await tx
+        .select()
+        .from(trackedWalletTrades)
+        .where(eq(trackedWalletTrades.trackedWalletId, trackedWalletId))
+        .orderBy(trackedWalletTrades.occurredAt, trackedWalletTrades.signature, trackedWalletTrades.entryIndex);
+      const [existingMetrics] = await tx
+        .select()
+        .from(trackedWalletMetrics)
+        .where(eq(trackedWalletMetrics.trackedWalletId, trackedWalletId))
+        .limit(1);
+      const historyIncomplete = permanentGap || (existingMetrics?.historyIncomplete ?? false);
+      const derived = deriveTrackedMetrics(
+        trades.map((t) => ({
+          signature: t.signature,
+          entryIndex: t.entryIndex,
+          activityType: t.activityType,
+          normalizedMint: t.normalizedMint,
+          tokenDecimals: t.tokenDecimals,
+          quantityDeltaAtomic: t.quantityDeltaAtomic,
+          valueSolLamports: t.valueSolLamports,
+          swapFeeLamports: t.swapFeeLamports,
+          occurredAt: t.occurredAt,
+        })),
+        { syncState: incompleteRun ? 'incomplete' : 'ready', historyIncomplete },
+      );
+
+      await tx
+        .update(portfolioJobs)
+        .set({ status: 'completed', leaseUntil: null, updatedAt: finishedAt })
+        .where(eq(portfolioJobs.id, job.id));
+
+      const metricsValues = {
+        closedTradeCount: derived.closedTradeCount,
+        totalTradeCount: derived.totalTradeCount,
+        winCount: derived.winCount,
+        lossCount: derived.lossCount,
+        realizedKnownLamports: derived.realizedKnownLamports?.toString() ?? null,
+        basisStatus: derived.basisStatus,
+        averageHoldSeconds: derived.averageHoldSeconds,
+        firstTradeAt: derived.firstTradeAt,
+        lastTradeAt: derived.lastTradeAt,
+        lastActiveAt: derived.lastActiveAt,
+        eligible: derived.eligible,
+        historyIncomplete: derived.historyIncomplete,
+        computedAt: finishedAt,
+      };
+      await tx
+        .insert(trackedWalletMetrics)
+        .values({ trackedWalletId, ...metricsValues })
+        .onConflictDoUpdate({ target: trackedWalletMetrics.trackedWalletId, set: metricsValues });
+
+      const storedBasis = new Map(trades.map((t) => [`${t.signature}#${t.entryIndex}`, t.basisStatus]));
+      for (const entryBasis of derived.perEntryBasis) {
+        const key = `${entryBasis.signature}#${entryBasis.entryIndex}`;
+        if (storedBasis.get(key) === entryBasis.basisStatus) continue;
+        await tx
+          .update(trackedWalletTrades)
+          .set({ basisStatus: entryBasis.basisStatus })
+          .where(
+            and(
+              eq(trackedWalletTrades.trackedWalletId, trackedWalletId),
+              eq(trackedWalletTrades.signature, entryBasis.signature),
+              eq(trackedWalletTrades.entryIndex, entryBasis.entryIndex),
+            ),
+          );
+      }
+
+      let chained = false;
+      if (capped && cursor) {
+        const [inserted] = await tx
+          .insert(portfolioJobs)
+          .values({
+            trackedWalletId,
+            jobType: 'live_sync',
+            dedupeKey: `tracked:${trackedWalletId}:sync`,
+            status: 'queued',
+            payload: { cursor, stopAt, headMarker: headToRestore, walletAddress },
+            availableAt: finishedAt,
+          })
+          .onConflictDoNothing()
+          .returning({ id: portfolioJobs.id });
+        chained = Boolean(inserted);
+      }
+
+      await tx
+        .update(trackedWallets)
+        .set({
+          syncState: chained ? 'queued' : incompleteRun || historyIncomplete ? 'incomplete' : 'ready',
+          lastSyncedAt: finishedAt,
+          lastResumeCursor: cursor,
+          lastResumeBoundary: incompleteRun ? stopAt : null,
+          updatedAt: finishedAt,
+          ...(headToRestore !== null && (!incompleteRun || processed > 0)
+            ? { lastHeadSignature: headToRestore }
+            : {}),
+        })
+        .where(eq(trackedWallets.id, trackedWalletId));
+    });
+    console.info(JSON.stringify({
+      level: 'info',
+      event: capped ? 'tracked.sync.continuation' : incompleteRun ? 'tracked.sync.incomplete' : 'tracked.sync.ready',
+      jobId: job.id,
+      signaturesProcessed: processed,
+    }));
+  } catch (error) {
+    if (error instanceof SupersededJobError && error.message !== 'aborted') {
+      await db
+        .update(portfolioJobs)
+        .set({ status: 'completed', leaseUntil: null, updatedAt: new Date() })
+        .where(eq(portfolioJobs.id, job.id));
+      return;
+    }
+    if (error instanceof SupersededJobError && error.message === 'aborted') {
+      await db
+        .update(portfolioJobs)
+        .set({ status: 'retry_wait', availableAt: new Date(), leaseUntil: null, updatedAt: new Date() })
+        .where(eq(portfolioJobs.id, job.id));
+      await db
+        .update(trackedWallets)
+        .set({ syncState: 'queued', updatedAt: new Date() })
+        .where(eq(trackedWallets.id, trackedWalletId));
+      return;
+    }
+    if (error instanceof LedgerConflictError) {
+      await finishJob(db, job, 'failed', 'LEDGER_SOURCE_CONFLICT');
+      console.error(JSON.stringify({ level: 'error', event: 'tracked.sync.conflict', jobId: job.id }));
+      return;
+    }
+    await handleFailure(db, job, error);
+  }
+}
+
+async function commitTrackedTransaction(
+  db: MarketDatabase,
+  job: ClaimedJob & { trackedWalletId: string },
+  walletAddress: string,
+  signature: string,
+  movements: LiveMovement[],
+): Promise<void> {
+  const trackedWalletId = job.trackedWalletId;
+  await db.transaction(async (tx) => {
+    const [wallet] = await tx
+      .select()
+      .from(trackedWallets)
+      .where(eq(trackedWallets.id, trackedWalletId))
+      .limit(1)
+      .for('update');
+    if (!wallet || wallet.walletAddress !== walletAddress) {
+      throw new SupersededJobError('superseded');
+    }
+    for (const [entryIndex, movement] of movements.entries()) {
+      const fingerprint = movementFingerprint(signature, movement, entryIndex);
+      // Per-entry basis is written by derivation at job completion
+      // (spec 0020 data model), so new trades start unknown. Guessing
+      // known for sells with a SOL value would serve wrong basis rows
+      // during a running sync or after a failed run keeps old metrics.
+      const provisionalBasis =
+        movement.normalizedMint === SOL_MINT || movement.activityType === 'network_fee'
+          ? 'not_applicable'
+          : 'unknown';
+      const [inserted] = await tx
+        .insert(trackedWalletTrades)
+        .values({
+          trackedWalletId,
+          signature,
+          entryIndex,
+          sourceFingerprint: fingerprint,
+          activityType: movement.activityType,
+          normalizedMint: movement.normalizedMint,
+          sourceMint: movement.sourceMint,
+          tokenDecimals: movement.tokenDecimals,
+          quantityDeltaAtomic: movement.quantityDeltaAtomic,
+          valueSolLamports: movement.valueSolLamports,
+          swapFeeLamports: null,
+          basisStatus: provisionalBasis,
+          occurredAt: movement.occurredAt,
+        })
+        .onConflictDoNothing({
+          target: [
+            trackedWalletTrades.trackedWalletId,
+            trackedWalletTrades.signature,
+            trackedWalletTrades.entryIndex,
+          ],
+        })
+        .returning({ id: trackedWalletTrades.id });
+      if (inserted) continue;
+      const [existing] = await tx
+        .select({ sourceFingerprint: trackedWalletTrades.sourceFingerprint })
+        .from(trackedWalletTrades)
+        .where(
+          and(
+            eq(trackedWalletTrades.trackedWalletId, trackedWalletId),
+            eq(trackedWalletTrades.signature, signature),
+            eq(trackedWalletTrades.entryIndex, entryIndex),
+          ),
+        )
+        .limit(1);
+      if (!existing || existing.sourceFingerprint !== fingerprint) {
+        throw new LedgerConflictError('tracked trade source conflict');
+      }
+    }
+    await tx
+      .update(trackedWallets)
+      .set({ lastResumeCursor: signature, updatedAt: new Date() })
+      .where(eq(trackedWallets.id, trackedWalletId));
+  });
+}
+
 async function commitTransaction(
   db: MarketDatabase,
   job: ClaimedJob,
@@ -302,11 +631,13 @@ async function commitTransaction(
   signature: string,
   movements: LiveMovement[],
 ): Promise<void> {
+  const portfolioId = job.portfolioId;
+  if (!portfolioId) throw new SupersededJobError('superseded');
   await db.transaction(async (tx) => {
     const [portfolio] = await tx
       .select()
       .from(portfolios)
-      .where(eq(portfolios.id, job.portfolioId))
+      .where(eq(portfolios.id, portfolioId))
       .limit(1)
       .for('update');
     if (
@@ -322,7 +653,7 @@ async function commitTransaction(
       const [inserted] = await tx
         .insert(portfolioLedgerEntries)
         .values({
-          portfolioId: job.portfolioId,
+          portfolioId,
           sourceKind: 'live_chain',
           sourceKey: signature,
           entryIndex,
@@ -352,7 +683,7 @@ async function commitTransaction(
         .from(portfolioLedgerEntries)
         .where(
           and(
-            eq(portfolioLedgerEntries.portfolioId, job.portfolioId),
+            eq(portfolioLedgerEntries.portfolioId, portfolioId),
             eq(portfolioLedgerEntries.sourceKind, 'live_chain'),
             eq(portfolioLedgerEntries.sourceKey, signature),
             eq(portfolioLedgerEntries.entryIndex, entryIndex),
@@ -369,7 +700,7 @@ async function commitTransaction(
     await tx
       .update(portfolios)
       .set({ lastResumeCursor: signature })
-      .where(eq(portfolios.id, job.portfolioId));
+      .where(eq(portfolios.id, portfolioId));
   });
 }
 
@@ -391,10 +722,17 @@ async function handleFailure(db: MarketDatabase, job: ClaimedJob, error: unknown
           updatedAt: now,
         })
         .where(eq(portfolioJobs.id, job.id));
-      await tx
-        .update(portfolios)
-        .set({ syncState: 'queued' })
-        .where(eq(portfolios.id, job.portfolioId));
+      if (job.portfolioId) {
+        await tx
+          .update(portfolios)
+          .set({ syncState: 'queued' })
+          .where(eq(portfolios.id, job.portfolioId));
+      } else if (job.trackedWalletId) {
+        await tx
+          .update(trackedWallets)
+          .set({ syncState: 'queued', updatedAt: now })
+          .where(eq(trackedWallets.id, job.trackedWalletId));
+      }
     });
   }
   console.error(JSON.stringify({
@@ -419,9 +757,16 @@ async function finishJob(
       .update(portfolioJobs)
       .set({ status, leaseUntil: null, lastErrorCode: errorCode, updatedAt: now })
       .where(eq(portfolioJobs.id, job.id));
-    await tx
-      .update(portfolios)
-      .set({ syncState: status === 'failed' ? 'failed' : 'ready' })
-      .where(eq(portfolios.id, job.portfolioId));
+    if (job.portfolioId) {
+      await tx
+        .update(portfolios)
+        .set({ syncState: status === 'failed' ? 'failed' : 'ready' })
+        .where(eq(portfolios.id, job.portfolioId));
+    } else if (job.trackedWalletId) {
+      await tx
+        .update(trackedWallets)
+        .set({ syncState: 'failed', updatedAt: now })
+        .where(eq(trackedWallets.id, job.trackedWalletId));
+    }
   });
 }

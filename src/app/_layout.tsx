@@ -115,6 +115,7 @@ function AppNavigator() {
         <Stack.Screen name="auth/reset" options={{ headerShown: false }} />
         <Stack.Screen name="sessions" options={{ title: 'Sessions' }} />
         <Stack.Screen name="token-detail" options={{ title: 'Token details' }} />
+        <Stack.Screen name="tracked-wallet" options={{ title: 'Tracked wallet' }} />
         <Stack.Screen name="paper-preview" options={{ title: 'Paper preview' }} />
         <Stack.Screen name="tools-used" options={{ title: 'Tools used' }} />
         <Stack.Screen name="status" options={{ title: 'Status' }} />
