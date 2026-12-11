@@ -39,13 +39,26 @@ Explain token metrics, wallet and creator context, hard rejection reasons, chart
 - [x] Capture holder concentration excluding the bonding-curve vault (spec [0019](../specs/0019-token-risk-capture.md) follow-up): vault ATA derivation verified on chain 5/5 (`work/probe-holder-vault.ts`; Pump.fun vaults are Token-2022 ATAs, exclusion by address). Worker captures top-holder share (bps) + accounts-returned at ingestion (migration `0006_token_holders.sql`); legacy rows backfilled 8/8. Token detail reports the share at capture; uncaptured rows stay unknown.
 - [ ] Capture true holder counts, then add the weighted score and hard rejection rules. Counts stay unknown with the blocker named on screen: standard RPC caps largest-accounts at 20, so true counts need an indexer decision (spec 0019 follow-up).
 
-### 10. Wallet tracking · needs a decision
+### 10. Wallet tracking · in-progress
 
 Track selected wallets, calculate realized P&L and behavior metrics, and require enough history before copy trading.
 
 **Done when:** wallet metrics are reproducible from persisted trades and are not ranked by unrealized profit or a recent streak alone.
 
-- [ ] Design wallet tracking (spec): `/architect wallet tracking`
+- [x] Design wallet tracking (spec): `/architect wallet tracking`
+
+Spec [0020](../specs/0020-wallet-tracking.md)
+
+- [ ] Build it: `/develop wallet tracking`
+  - [ ] Migration, shared contracts, and pure metrics derivation with portion events (**AC-1**, **AC-3**, **AC-4**, **AC-5**, **AC-6**)
+  - [ ] Tracked wallet service and sync worker subject with completion snapshot rebuild (**AC-1**, **AC-2**, **AC-3**, **AC-7**, **AC-8**, **AC-9**, **AC-10**)
+  - [ ] API routes behind the shared limiter with contract tests (**AC-1**, **AC-6**, **AC-7**)
+  - [ ] Watch list and wallet detail screens with trade drill down (**AC-5**, **AC-6**, **AC-8**)
+  - [ ] End to end proof on the production build, metrics recomputed from saved trades (**AC-2**, **AC-4**, **AC-5**)
+- [ ] Verify it: `/check verify wallet tracking`
+- [ ] Test it: `/test wallet tracking`
+- [ ] Review it (fresh model): `/check review wallet tracking`
+- [ ] Document it: `/document wallet tracking`
 
 ### 11. Realtime market updates · needs a decision
 

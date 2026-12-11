@@ -22,7 +22,7 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | 7 | Market discovery worker | Market | done |
 | 8 | Token scanner | Market | in-progress |
 | 9 | Token detail and scoring | Market | in-progress |
-| 10 | Wallet tracking | Market | planned |
+| 10 | Wallet tracking | Market | in-progress |
 | 11 | Realtime market updates | Market | planned |
 | 12 | Strategy configuration | Trading | planned |
 | 13 | Strategy state machine | Trading | planned |
@@ -54,7 +54,7 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 | Epic | Status rollup | Scope |
 |------|---------------|-------|
 | Foundation | 1 existing, 9 in-progress | [foundation.md](foundation.md) |
-| Market | 1 done, 2 in-progress, 2 planned | [market.md](market.md) |
+| Market | 1 done, 3 in-progress, 1 planned | [market.md](market.md) |
 | Trading | 3 in-progress, 8 planned | [trading.md](trading.md) |
 | Product | 3 in-progress, 2 planned | [product.md](product.md) |
 | Operations | 2 in-progress, 1 planned | [operations.md](operations.md) |
@@ -63,3 +63,5 @@ These are recommendations for an orderly build. Skip a workflow stage only when 
 
 - Privacy and legal surfaces: ship before public release, but after the core product loop.
 - Team workspaces: dropped from the MVP because the chosen audience is individual traders.
+- Shared global wallet history (from spec 0020): one trade history per address for all users. Revisit when per user copies measurably hurt the free RPC tier. Needs its own deletion and poisoning rules.
+- Wallet tracking entry points beyond pasted addresses (from spec 0020): token screen watch button and similar. Add after the pasted address slice proves the sync path.

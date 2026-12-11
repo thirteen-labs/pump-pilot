@@ -84,3 +84,29 @@ smoke/cleanup scripts. Port 3000 free.
 ## Next
 
 - Then #10 Wallet tracking via `/architect`.
+
+## #10 Wallet tracking architect (done)
+
+`/architect wallet tracking` completed 2026-12-11:
+
+- New decision chosen over updating spec 0006 (own wallet) — spec 0020
+  covers selected wallets watched per user.
+- Staged conversation settled: paste address entry, read metrics plus
+  trade drill down in version one, private list capped at 25, dedicated
+  trades table plus metrics snapshot, durable jobs, eligibility gate of
+  20 closed trades over 30 days.
+- Cross check on another model (read only subagent) found 19 gaps,
+  notably snapshot timing (rebuild at job completion, not per
+  transaction), portion event counting, eligibility deadlock, poison
+  transaction handling, job subject dispatch, and delete and audit
+  rules. User approved the recommended fixes, including two reversals
+  (completion snapshot, known basis only gate). All applied and the
+  spec re-read end to end.
+- Spec accepted by the user: `docs/specs/0020-wallet-tracking.md`,
+  status Proposed (feature linked, /develop advances it).
+- Scope linked: #10 heading in-progress, design box ticked, spec link
+  added, build milestones and GA closing boxes added in
+  `docs/scope/market.md`, At a glance updated in `docs/scope/index.md`,
+  two non-blocking follow-ups recorded under Deferred there.
+
+Next step: `/clear`, then `/develop wallet tracking` on spec 0020.
