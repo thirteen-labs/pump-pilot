@@ -1,5 +1,5 @@
 import { HomeSimple } from 'iconoir-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import {
   HomeAccountSection,
@@ -26,7 +26,7 @@ export default function HomeScreen() {
   const mode = sectionData(dashboard.account)?.mode ?? null;
 
   return (
-    <ObsidianScreen onRefresh={refresh} refreshing={isRefreshing}>
+    <ObsidianScreen onRefresh={refresh} refreshing={isRefreshing} tabBarInset>
       <View style={styles.content}>
         <View style={styles.brand}>
           <View style={styles.brandIdentity}>
@@ -37,7 +37,9 @@ export default function HomeScreen() {
                 width={palette.spacing.icon}
               />
             </View>
-            <Text style={styles.brandName}>PUMP PILOT AI</Text>
+            <ObsidianText style={styles.brandName} variant="label">
+              PUMP PILOT AI
+            </ObsidianText>
           </View>
           {mode ? (
             <ObsidianStatusLabel label={mode === 'paper' ? 'Paper mode' : 'Live mode'} />

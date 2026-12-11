@@ -88,7 +88,7 @@ export default function SettingsScreen() {
   const error = saveError ?? readError;
 
   return (
-    <ObsidianScreen>
+    <ObsidianScreen tabBarInset>
       <View style={styles.section}>
         <ObsidianText accessibilityRole="header" style={styles.sectionTitle} variant="label">
           Appearance
@@ -333,7 +333,7 @@ function createStyles(palette: AppPalette) {
       paddingHorizontal: palette.spacing.small,
     },
     error: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       paddingHorizontal: palette.spacing.small,
     },
     radioOuter: {

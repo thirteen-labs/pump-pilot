@@ -363,7 +363,7 @@ function createStyles(palette: AppPalette) {
       paddingHorizontal: palette.spacing.medium,
     },
     actionError: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       fontFamily: palette.fonts.semibold,
       paddingHorizontal: palette.spacing.small,
     },

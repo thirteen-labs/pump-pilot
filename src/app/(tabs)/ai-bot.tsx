@@ -13,7 +13,7 @@ export default function AiBotScreen() {
   const { palette } = useAppearance();
   const styles = usePaletteStyles(createStyles);
   return (
-    <ObsidianScreen>
+    <ObsidianScreen tabBarInset>
       <ObsidianSurface emphasized>
         <View style={styles.statusRow}>
           <ObsidianStatusLabel label="Paused" />

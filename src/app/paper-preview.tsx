@@ -666,7 +666,7 @@ function createStyles(palette: AppPalette) {
       paddingHorizontal: palette.spacing.medium,
     },
     errorText: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       fontFamily: palette.fonts.semibold,
     },
     previewButton: {

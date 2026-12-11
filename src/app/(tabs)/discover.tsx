@@ -3,12 +3,13 @@ import { useRouter } from 'expo-router';
 import { Clock, Refresh, RefreshCircle, Search, SortDown } from 'iconoir-react-native';
 import { useMemo, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyStateCard, ObsidianSurface } from '@/components/obsidian-card';
 import { ObsidianList } from '@/components/obsidian-list';
 import { ObsidianScreenHeading } from '@/components/obsidian-screen-heading';
 import { ObsidianText } from '@/components/obsidian-text';
-import { MaxContentWidth, type AppPalette } from '@/constants/theme';
+import { MaxContentWidth, TabBarHeight, type AppPalette } from '@/constants/theme';
 import type { MarketToken } from '@/features/market/contracts';
 import type { TimeFilter } from '@/features/market/feed-filter-store';
 import { useAppearance } from '@/features/settings/appearance-provider';
@@ -25,6 +26,7 @@ export default function DiscoverScreen() {
   const { palette } = useAppearance();
   const styles = usePaletteStyles(createStyles);
   const router = useRouter();
+  const { bottom: bottomInset } = useSafeAreaInsets();
   const {
     items,
     filteredItems,
@@ -61,7 +63,7 @@ export default function DiscoverScreen() {
           ? `Feed checked ${updatedLabel}`
           : 'Connecting to the market feed';
   const hasActiveFilters = searchTerm.trim().length > 0 || timeFilter !== 'all';
-  const stylesList = useMemo(() => createListStyles(palette), [palette]);
+  const stylesList = useMemo(() => createListStyles(palette, bottomInset), [palette, bottomInset]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
@@ -404,11 +406,12 @@ function shortenAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-6)}`;
 }
 
-function createListStyles(palette: AppPalette) {
+function createListStyles(palette: AppPalette, bottomInset: number) {
   return StyleSheet.create({
     content: {
       flexGrow: 1,
-      paddingBottom: palette.spacing.large * 4,
+      // Clear the floating tab bar and the home indicator, like ObsidianScreen.
+      paddingBottom: TabBarHeight + bottomInset + palette.spacing.large,
       paddingHorizontal: palette.spacing.screen,
       paddingTop: palette.spacing.large,
     },

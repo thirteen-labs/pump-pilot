@@ -39,8 +39,8 @@ export default function TabLayout() {
         },
         tabBarActiveTintColor: palette.colors.accent,
         tabBarInactiveTintColor: palette.colors.textMuted,
-        tabBarShowLabel: false,
-        tabBarIconStyle: styles.tabIcon,
+        tabBarShowLabel: true,
+        tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: [
           styles.tabBar,
           { marginBottom: bottomInset + palette.spacing.medium },
@@ -141,17 +141,13 @@ function createStyles(palette: AppPalette) {
       borderCurve: 'continuous',
       borderRadius: TAB_BAR_RADIUS,
       borderWidth: 1,
-      elevation: 12,
       height: TabBarHeight,
       marginHorizontal: palette.spacing.card,
       maxWidth: TabBarMaxWidth,
       overflow: 'hidden',
-      paddingBottom: 0,
+      paddingBottom: palette.spacing.small,
       paddingHorizontal: 0,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
+      paddingTop: palette.spacing.small,
     },
     glass: {
       bottom: 0,
@@ -165,8 +161,10 @@ function createStyles(palette: AppPalette) {
     glassFallback: {
       backgroundColor: palette.colors.surface,
     },
-    tabIcon: {
-      marginVertical: 'auto',
+    tabLabel: {
+      fontFamily: palette.fonts.semibold,
+      fontSize: palette.type.label,
+      marginTop: palette.spacing.small / 2,
     },
   });
 }

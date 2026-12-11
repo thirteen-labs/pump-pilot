@@ -14,12 +14,22 @@ type ObsidianScreenProps = PropsWithChildren<{
   /** Pull-to-refresh wiring; omit both to keep the plain scroll screen. */
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Set only on tab screens so their content clears the floating tab bar. */
+  tabBarInset?: boolean;
 }>;
 
-export function ObsidianScreen({ children, refreshing = false, onRefresh }: ObsidianScreenProps) {
+export function ObsidianScreen({
+  children,
+  refreshing = false,
+  onRefresh,
+  tabBarInset = false,
+}: ObsidianScreenProps) {
   const { palette } = useAppearance();
   const { bottom } = useSafeAreaInsets();
-  const styles = useMemo(() => createStyles(palette, bottom), [palette, bottom]);
+  const styles = useMemo(
+    () => createStyles(palette, bottom, tabBarInset),
+    [palette, bottom, tabBarInset]
+  );
 
   return (
     <ScrollView
@@ -42,7 +52,7 @@ export function ObsidianScreen({ children, refreshing = false, onRefresh }: Obsi
   );
 }
 
-function createStyles(palette: AppPalette, bottomInset: number) {
+function createStyles(palette: AppPalette, bottomInset: number, tabBarInset: boolean) {
   return StyleSheet.create({
     screen: {
       flex: 1,
@@ -52,8 +62,11 @@ function createStyles(palette: AppPalette, bottomInset: number) {
       flexGrow: 1,
       paddingHorizontal: palette.spacing.screen,
       paddingTop: palette.spacing.large,
-      // Clear the floating tab bar (and the home indicator on iOS/Android).
-      paddingBottom: TabBarHeight + bottomInset + palette.spacing.large,
+      // Only tab screens clear the floating bar. Stack screens rely on
+      // contentInsetAdjustmentBehavior for the home indicator instead.
+      paddingBottom: tabBarInset
+        ? TabBarHeight + bottomInset + palette.spacing.large
+        : palette.spacing.large,
     },
     inner: {
       alignSelf: 'center',

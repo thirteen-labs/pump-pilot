@@ -20,6 +20,7 @@ import type { AuthSessionResponse, AuthUser, VerificationChallenge } from './con
 import { currentDeviceInfo } from './device';
 import { isAllowedDestination, resolvePendingDestination } from './navigation';
 import { createSecureSessionStorage } from './secure-session-storage';
+import { shouldRefreshForSession } from './session-refresh';
 import {
   isAccessTokenStale,
   resolveHydrationPlan,
@@ -77,10 +78,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({
   children,
   onSessionCleared,
+  onSessionEstablished,
 }: {
   children: ReactNode;
   /** Drops private client caches whenever the session ends. */
   onSessionCleared?: () => void;
+  /** Refreshes cached data when a new session begins (not on token refresh). */
+  onSessionEstablished?: () => void;
 }) {
   const [storage] = useState<SessionStorageAdapter>(createSecureSessionStorage);
 
@@ -96,20 +100,31 @@ export function AuthProvider({
   const pendingDestinationRef = useRef<string | null>(null);
   const refreshInFlightRef = useRef<Promise<string | null> | null>(null);
   const onSessionClearedRef = useRef(onSessionCleared);
+  const onSessionEstablishedRef = useRef(onSessionEstablished);
+  const establishedSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
     onSessionClearedRef.current = onSessionCleared;
-  }, [onSessionCleared]);
+    onSessionEstablishedRef.current = onSessionEstablished;
+  }, [onSessionCleared, onSessionEstablished]);
 
   const commitSession = useCallback((next: StoredSession) => {
     sessionRef.current = next;
     setSession(next);
     setStatus('signed-in');
+    // A new session id means a real sign-in, verify, or restored session
+    // at launch. Plain access-token refresh keeps the same id and must
+    // not refetch every screen.
+    if (shouldRefreshForSession(establishedSessionIdRef.current, next.sessionId)) {
+      establishedSessionIdRef.current = next.sessionId;
+      onSessionEstablishedRef.current?.();
+    }
   }, []);
 
   const clearLocalSession = useCallback(
     async (options: { notice: AuthNotice | null; clearPendingDestination: boolean; explicitSignOut?: boolean }) => {
       signOutSuppressionRef.current = options.explicitSignOut ?? false;
       sessionRef.current = null;
+      establishedSessionIdRef.current = null;
       setSession(null);
       setStatus('signed-out');
       setNotice(options.notice);

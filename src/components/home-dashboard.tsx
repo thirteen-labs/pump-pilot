@@ -128,7 +128,7 @@ function MetricRow({ label, value }: { label: string; value: string }) {
       <ObsidianText style={styles.metricLabel} variant="bodySecondary">
         {label}
       </ObsidianText>
-      <ObsidianText style={styles.metricValue} variant="label">
+      <ObsidianText selectable style={styles.metricValue} variant="label">
         {value}
       </ObsidianText>
     </View>
@@ -374,6 +374,7 @@ function createStyles(palette: AppPalette) {
     },
     metricValue: {
       flexShrink: 1,
+      fontVariant: ['tabular-nums'],
       textAlign: 'right',
     },
     previewList: {

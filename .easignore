@@ -1,0 +1,76 @@
+# .easignore — files Expo Build (EAS) must NOT upload.
+#
+# IMPORTANT (per Expo docs): when .easignore exists, EAS CLI uses it INSTEAD of
+# .gitignore. Everything from .gitignore is therefore replicated below first,
+# then build-only additions follow. Files listed here stay committed on GitHub;
+# they are only excluded from the EAS build upload (and never enter the APK).
+# Docs: https://docs.expo.dev/build-reference/easignore/
+
+# --- Replicated from .gitignore (keep in sync) ---
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# local env files (secrets must never be uploaded)
+.env
+.env*
+!.env.example
+
+# local auth dev outbox (contains one-time codes and reset links)
+work/auth-outbox.jsonl
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders (EAS runs prebuild itself)
+ios/
+android/
+
+# --- Added: not needed to build the native app ---
+
+# VCS metadata (docs recommend excluding the .git directory from the archive)
+.git
+
+# Documentation, specs, reviews and project notes
+/docs
+/README.md
+/report.md
+/AGENTS.md
+
+# Tests and test tooling config (Vitest runs locally, not on EAS)
+tests/
+/test-preferences.json
+
+# Local working notes, plans and smoke scripts
+/work
+
+# Database migrations — applied locally via `npm run db:migrate`, never by the app
+/drizzle
+
+# Repo tooling/metadata EAS does not need
+/.github
+/.vscode
+/.agents
+/skills-lock.json
+/docker-compose.yml
+
+# Server-only code. Only the web API routes in src/app/api/** import it, and
+# those routes never enter the Android/iOS bundle. The web/server build runs
+# locally via `npm run server:build`, which does not use .easignore.
+/src/server

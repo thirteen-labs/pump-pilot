@@ -25,7 +25,12 @@ export default function RootLayout() {
       persistOptions={{ persister: queryPersister, buster: CACHE_BUSTER, maxAge: CACHE_MAX_AGE_MS }}
     >
       <AppearanceProvider>
-        <AuthProvider onSessionCleared={() => queryClient.clear()}>
+        <AuthProvider
+          onSessionCleared={() => queryClient.clear()}
+          onSessionEstablished={() => {
+            void queryClient.invalidateQueries();
+          }}
+        >
           <AppNavigator />
         </AuthProvider>
       </AppearanceProvider>

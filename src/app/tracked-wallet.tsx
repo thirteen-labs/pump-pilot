@@ -468,7 +468,7 @@ function createStyles(palette: AppPalette) {
       marginTop: palette.spacing.small,
     },
     errorText: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       fontFamily: palette.fonts.semibold,
     },
     activityList: {

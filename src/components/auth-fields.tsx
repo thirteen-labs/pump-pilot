@@ -139,7 +139,7 @@ export function AuthTextLink({ label, onPress, accessibilityLabel }: AuthTextLin
       accessibilityRole="link"
       hitSlop={4}
       onPress={onPress}
-      style={styles.textLink}
+      style={({ pressed }) => [styles.textLink, pressed && styles.textLinkPressed]}
     >
       <ObsidianText variant="label">{label}</ObsidianText>
     </Pressable>
@@ -210,7 +210,7 @@ function createStyles(palette: AppPalette) {
       paddingHorizontal: palette.spacing.small,
     },
     errorText: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       fontFamily: palette.fonts.semibold,
     },
     primaryButton: {
@@ -236,6 +236,9 @@ function createStyles(palette: AppPalette) {
       justifyContent: 'center',
       minHeight: palette.spacing.touchTarget,
       paddingHorizontal: palette.spacing.small,
+    },
+    textLinkPressed: {
+      opacity: 0.7,
     },
   });
 }

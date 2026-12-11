@@ -19,8 +19,8 @@ export function ObsidianActionLink({ href, label }: ObsidianActionLinkProps) {
     <Link asChild href={href}>
       <Pressable
         accessibilityLabel={label}
-        accessibilityRole="button"
-        style={styles.button}
+        accessibilityRole="link"
+        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
       >
         <ObsidianText style={styles.label} variant="label">
           {label}
@@ -50,6 +50,9 @@ function createStyles(palette: AppPalette) {
       justifyContent: 'center',
       minHeight: palette.spacing.touchTarget,
       paddingHorizontal: palette.spacing.card,
+    },
+    pressed: {
+      opacity: 0.85,
     },
     label: {
       color: palette.colors.onAccent,

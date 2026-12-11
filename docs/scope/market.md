@@ -55,7 +55,7 @@ Spec [0020](../specs/0020-wallet-tracking.md)
   - [x] API routes behind the shared limiter with contract tests (**AC-1**, **AC-6**, **AC-7**)
   - [x] Watch list and wallet detail screens with trade drill down (**AC-5**, **AC-6**, **AC-8**)
   - [x] End to end proof on the production build, metrics recomputed from saved trades (**AC-2**, **AC-4**, **AC-5**)
-- [ ] Verify it: `/check verify wallet tracking`
+- [x] Verify it: `/check verify wallet tracking` — production API smokes ALL PASS, browser detail screen opened with zero console errors (2026-12-11); poison/cap/conflict and snapshot retention covered by gated stateful tests
 - [x] Test it: `/test wallet tracking`
 - [x] Review it (fresh model): `/check review wallet tracking`
 - [x] Document it: `/document wallet tracking`

@@ -4,8 +4,6 @@
  * The Obsidian tokens below are the primary design system for the current dark UI.
  */
 
-import { Platform } from 'react-native';
-
 /** Palette A - dark mode (recommended): neutral graphite + lime accent. */
 export const PaletteA = {
   background: '#0A0A0A',
@@ -32,6 +30,7 @@ export const Colors = {
     backgroundSelected: '#E7E9F8',
     textSecondary: PaletteB.textSecondary,
     textMuted: '#5A6480',
+    error: '#C2263D',
     accent: PaletteB.accentStrong,
     accentSoft: PaletteB.accent,
     accentText: PaletteB.background,
@@ -45,43 +44,13 @@ export const Colors = {
     backgroundSelected: '#202020',
     textSecondary: PaletteA.textSecondary,
     textMuted: PaletteA.muted,
+    error: '#FF5268',
     accent: PaletteA.accent,
     accentSoft: '#D8FF6A',
     accentText: PaletteA.background,
     border: '#2C2C2C',
     link: PaletteA.accent,
   },
-} as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-});
-
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
 } as const;
 
 export const Obsidian = {
@@ -92,6 +61,7 @@ export const Obsidian = {
     surfaceEmphasis: 'rgba(27, 41, 57, 0.92)',
     accent: '#00D9FF',
     lime: '#B6FF3B',
+    error: '#FF5268',
     text: '#F4F7FB',
     textSecondary: '#B8C4D4',
     textMuted: '#94A3B8',
@@ -156,6 +126,7 @@ function paletteFromColors(
       text: colors.text,
       textSecondary: colors.textSecondary,
       textMuted: colors.textMuted,
+      error: colors.error,
       border: colors.border,
       onAccent,
       selection,

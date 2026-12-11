@@ -95,7 +95,7 @@ export default function PortfolioScreen() {
   );
 
   return (
-    <ObsidianScreen>
+    <ObsidianScreen tabBarInset>
       <ObsidianSurface emphasized>
         <View style={styles.statusRow}>
           <ObsidianStatusLabel label={copy.statusLabel} />
@@ -1583,7 +1583,7 @@ function createStyles(palette: AppPalette) {
       paddingHorizontal: palette.spacing.small,
     },
     errorText: {
-      color: palette.colors.text,
+      color: palette.colors.error,
       fontFamily: palette.fonts.semibold,
     },
     formActions: {
