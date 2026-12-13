@@ -75,6 +75,13 @@ export interface RpcTransaction {
   logs: string[];
 }
 
+export interface RpcSignatureStatus {
+  slot: number;
+  confirmations: number | null;
+  err: unknown;
+  confirmationStatus: 'processed' | 'confirmed' | 'finalized' | null;
+}
+
 export interface WalletSignatureInfo {
   signature: string;
   slot: number;
@@ -308,6 +315,26 @@ export class SolanaRpcClient {
   async getHealth(): Promise<boolean> {
     const result = await this.request('getHealth', [], z.literal('ok'));
     return result === 'ok';
+  }
+
+  /**
+   * On-chain status of one transaction signature, or null when the RPC
+   * has no record of it yet. Used to reconcile assisted live orders.
+   */
+  async getSignatureStatus(signature: string): Promise<RpcSignatureStatus | null> {
+    const result = await this.request(
+      'getSignatureStatuses',
+      [[signature], { searchTransactionHistory: false }],
+      z.array(
+        z.object({
+          slot: z.number(),
+          confirmations: z.number().nullable(),
+          err: z.unknown().nullable(),
+          confirmationStatus: z.enum(['processed', 'confirmed', 'finalized']).nullable(),
+        }).nullable(),
+      ),
+    );
+    return result[0] ?? null;
   }
 
   async getLatestSignature(): Promise<RpcSignature | null> {

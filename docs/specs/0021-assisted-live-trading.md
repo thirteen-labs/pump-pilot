@@ -18,8 +18,8 @@ Prove one real live trade path without custody of user keys. The server prepares
 2. Add `POST /api/live/order` behind auth and a rate limiter.
 3. Validate mint, amount, and taker address with Zod.
 4. Add client contracts and a fetcher later.
-5. Add Mobile Wallet Adapter signing on the client later.
-6. Add reconciliation and audit events later.
+5. Add Mobile Wallet Adapter signing on the client later. Done.
+6. Add reconciliation and audit events later. Audit events done; reconciliation done (see Implemented so far).
 
 ## Security rules
 
@@ -43,3 +43,5 @@ Prove one real live trade path without custody of user keys. The server prepares
 - `@solana/web3.js` aligned to v1.99.x to match the Mobile Wallet Adapter peer dependency.
 - Pending: verify signing on a native development build (Expo Go cannot run MWA).
 - Client transaction deserialization now falls back from a versioned transaction to a legacy transaction before MWA signing, and PumpPortal `denominatedInSol` is sent in its documented string form.
+- Reconciliation (2026-12-13): after the wallet sends, the client reports the signature to `POST /api/live/result` (best effort; idempotent per signature, owner scoped), `live_orders` (migration 0009) records it, and a worker polls `getSignatureStatuses` every 15s until the order is `confirmed`, `failed`, or `unknown` (unseen after 24h). Recording stays available while new orders are paused. `GET /api/live/orders` lists the caller's orders.
+- Review fix (2026-12-13): the pump route now passes the real mint pair and amount to the risk gate, and amount positivity is checked on the exact decimal string with no float math.

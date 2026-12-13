@@ -2,8 +2,13 @@ import { base64ToUint8Array } from '@solana-mobile/mobile-wallet-adapter-protoco
 import { transact } from '@solana-mobile/mobile-wallet-adapter-protocol-web3js';
 import { PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
 
-import { createLiveOrder, createPumpLiveOrder } from './server-client';
-import type { LiveOrderCreate, LiveOrderResult, LivePumpOrderCreate } from './contracts';
+import { createLiveOrder, createPumpLiveOrder, reportLiveOrderSignature } from './server-client';
+import type {
+  LiveOrderCreate,
+  LiveOrderResult,
+  LivePumpOrderCreate,
+  LiveSignatureReport,
+} from './contracts';
 
 /**
  * Connects a device wallet and returns its base58 address. Used as the
@@ -82,6 +87,23 @@ export async function signAndSendLiveOrder(
 }
 
 /**
+ * Reports a sent signature for server reconciliation (spec 0021).
+ * Best effort: the trade is already on chain either way, and the caller
+ * still shows the signature, so a recording failure never fails the
+ * order the user just placed.
+ */
+async function recordSentSignature(
+  accessToken: string,
+  input: LiveSignatureReport,
+): Promise<void> {
+  try {
+    await reportLiveOrderSignature(accessToken, input);
+  } catch {
+    // Intentionally ignored; see the doc comment above.
+  }
+}
+
+/**
  * Full assisted live path: ask the server for an unsigned transaction,
  * then ask the device wallet to sign and send it.
  */
@@ -91,6 +113,11 @@ export async function executeLiveOrder(
 ): Promise<{ order: LiveOrderResult; signature: string }> {
   const order = await createLiveOrder(accessToken, input);
   const signature = await signAndSendLiveOrder(order);
+  await recordSentSignature(accessToken, {
+    signature,
+    provider: 'jupiter',
+    requestId: order.requestId,
+  });
   return { order, signature };
 }
 
@@ -103,5 +130,10 @@ export async function executePumpLiveOrder(
 ): Promise<{ order: LiveOrderResult; signature: string }> {
   const order = await createPumpLiveOrder(accessToken, input);
   const signature = await signAndSendLiveOrder(order);
+  await recordSentSignature(accessToken, {
+    signature,
+    provider: 'pump',
+    requestId: order.requestId,
+  });
   return { order, signature };
 }

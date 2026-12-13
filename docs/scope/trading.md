@@ -112,4 +112,5 @@ Use an isolated signer, simulate transactions, confirm live authorization, submi
 
 - [x] Design signer and live execution (spec): [spec 0021](../specs/0021-assisted-live-trading.md) scopes the tracer bullet to server prepared unsigned transactions signed on device, with no key custody.
 - [x] Build assisted live trading tracer bullet (2026-12-13): Jupiter and PumpPortal unsigned order routes behind auth, rate limits, and a risk gate with emergency stop (`LIVE_TRADING_ENABLED` off by default); client contracts, Mobile Wallet Adapter sign and send helper, and manual live trade screen. Reviewed 2026-12-13 (see `docs/reviews/`); the pump risk amount and pair fix landed with it.
-- [ ] Verify signing on a native development build (Expo Go cannot run Mobile Wallet Adapter) and add reconciliation of submitted signatures to terminal on-chain states.
+- [x] Add reconciliation of submitted signatures to terminal on-chain states (2026-12-13): signature recording route, `live_orders` storage (migration 0009), and a status polling worker (submitted, confirmed, failed, unknown after 24h unseen). Pending verification against a live database.
+- [ ] Verify signing on a native development build (Expo Go cannot run Mobile Wallet Adapter).

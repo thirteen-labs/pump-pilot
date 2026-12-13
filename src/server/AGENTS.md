@@ -30,6 +30,7 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 | `live/service.ts`, `live/worker.ts`, `live/http.ts` | Read only wallet tracking service, durable sync worker, and route plumbing |
 | `live/derive.ts` and `live/decoder.ts` | Live position and history derivation and conservative transaction decoding |
 | `live/jupiter.ts`, `live/pump.ts`, `live/risk.ts` | Assisted live trading: unsigned Jupiter order, PumpPortal local trade order, and the pre-trade risk gate (spec 0021) |
+| `live/orders.ts`, `live/reconcile.ts` | Live order signature recording (idempotent per signature, owner scoped) and the status polling worker that reconciles submitted orders to terminal states (spec 0021) |
 
 ## Conventions
 

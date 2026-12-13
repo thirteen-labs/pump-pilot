@@ -442,3 +442,36 @@ export const workerCheckpoints = pgTable('worker_checkpoints', {
     .notNull()
     .defaultNow(),
 });
+
+export const liveOrders = pgTable(
+  'live_orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    signature: text('signature').notNull(),
+    requestId: text('request_id'),
+    status: text('status').notNull().default('submitted'),
+    errorMessage: text('error_message'),
+    slot: bigint('slot', { mode: 'number' }),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('live_orders_signature_uidx').on(table.signature),
+    index('live_orders_owner_created_idx').on(
+      table.ownerUserId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index('live_orders_status_idx').on(table.status),
+    check('live_orders_provider', sql`${table.provider} IN ('jupiter', 'pump')`),
+    check(
+      'live_orders_status',
+      sql`${table.status} IN ('submitted', 'confirmed', 'failed', 'unknown')`,
+    ),
+  ],
+);

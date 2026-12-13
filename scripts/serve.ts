@@ -7,6 +7,7 @@ import { readServerConfig } from '../src/server/config';
 import { safeErrorMessage } from '../src/server/logging';
 import { closeDatabase, getDatabase } from '../src/server/database/client';
 import { runLiveSyncWorker } from '../src/server/live/worker';
+import { runLiveReconcileWorker } from '../src/server/live/reconcile';
 import { createMarketRepository } from '../src/server/market/repository';
 import { SolanaRpcClient } from '../src/server/market/solana-rpc';
 import { runMarketWorker } from '../src/server/market/worker';
@@ -173,6 +174,7 @@ const worker = runMarketWorker(
   abortController.signal,
 );
 const liveSyncWorker = runLiveSyncWorker(rpc, db, abortController.signal);
+const liveReconcileWorker = runLiveReconcileWorker(rpc, db, abortController.signal);
 
 server.listen(config.PORT, '0.0.0.0', () => {
   console.info(JSON.stringify({
@@ -194,6 +196,7 @@ async function shutdown(signal: string): Promise<void> {
   });
   await worker;
   await liveSyncWorker;
+  await liveReconcileWorker;
   await closeDatabase();
 }
 

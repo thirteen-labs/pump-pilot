@@ -250,3 +250,39 @@ export const LivePumpOrderCreateSchema = z.object({
   slippage: z.number().min(0).max(100).optional(),
 });
 export type LivePumpOrderCreate = z.infer<typeof LivePumpOrderCreateSchema>;
+
+/**
+ * Assisted live order reconciliation contracts (spec 0021). After the
+ * wallet sends, the client reports the signature; the server polls its
+ * on-chain status into a terminal state.
+ */
+export const LiveSignatureReportSchema = z.object({
+  signature: z
+    .string()
+    .regex(/^[1-9A-HJ-NP-Za-km-z]{64,96}$/, 'The transaction signature is invalid.'),
+  provider: z.enum(['jupiter', 'pump']),
+  requestId: z.string().max(128).nullable().optional(),
+});
+export type LiveSignatureReport = z.infer<typeof LiveSignatureReportSchema>;
+
+export const LIVE_ORDER_STATES = ['submitted', 'confirmed', 'failed', 'unknown'] as const;
+export const LiveOrderStateSchema = z.enum(LIVE_ORDER_STATES);
+export type LiveOrderState = z.infer<typeof LiveOrderStateSchema>;
+
+export const LiveOrderRecordSchema = z.object({
+  id: z.string().uuid(),
+  provider: z.enum(['jupiter', 'pump']),
+  signature: z.string().min(1),
+  requestId: z.string().nullable(),
+  status: LiveOrderStateSchema,
+  errorMessage: z.string().nullable(),
+  slot: z.number().int().nonnegative().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type LiveOrderRecord = z.infer<typeof LiveOrderRecordSchema>;
+
+export const LiveOrdersPageSchema = z.object({
+  orders: z.array(LiveOrderRecordSchema),
+});
+export type LiveOrdersPage = z.infer<typeof LiveOrdersPageSchema>;

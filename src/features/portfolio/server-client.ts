@@ -3,7 +3,9 @@ import { formatRetryAfter, NETWORK_COPY } from '../auth/client';
 
 import {
   LiveHistoryPageSchema,
+  LiveOrderRecordSchema,
   LiveOrderResultSchema,
+  LiveOrdersPageSchema,
   LivePositionsPageSchema,
   LiveSyncResultSchema,
   PaperAccountSchema,
@@ -14,9 +16,12 @@ import {
   paperIdempotencyKeySchema,
   type LiveHistoryPage,
   type LiveOrderCreate,
+  type LiveOrderRecord,
   type LiveOrderResult,
+  type LiveOrdersPage,
   type LivePumpOrderCreate,
   type LivePositionsPage,
+  type LiveSignatureReport,
   type LiveSyncResult,
   type PaperAccount,
   type PaperCashCreate,
@@ -220,6 +225,38 @@ export async function createPumpLiveOrder(
     body: input,
     headers: bearerHeaders(accessToken),
   });
+}
+
+/**
+ * Reports the wallet signature after a live send so the server can
+ * reconcile it to a terminal on-chain state (spec 0021). Idempotent
+ * server side per signature.
+ */
+export async function reportLiveOrderSignature(
+  accessToken: string,
+  input: LiveSignatureReport,
+): Promise<LiveOrderRecord> {
+  return requestJsonCommand('/api/live/result', LiveOrderRecordSchema, {
+    method: 'POST',
+    body: {
+      signature: input.signature,
+      provider: input.provider,
+      requestId: input.requestId ?? null,
+    },
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+export async function fetchLiveOrders(
+  accessToken: string,
+  limit = 25,
+): Promise<LiveOrdersPage> {
+  return requestJson(
+    `/api/live/orders?limit=${limit}`,
+    LiveOrdersPageSchema,
+    undefined,
+    bearerHeaders(accessToken),
+  );
 }
 
 const LIVE_UNAVAILABLE_COPY_LOCAL = 'Live trading is temporarily unavailable. Please try again.';
