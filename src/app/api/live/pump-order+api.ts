@@ -14,7 +14,7 @@ const pumpOrderSchema = z.object({
   amount: z
     .string()
     .regex(/^[0-9]+(\.[0-9]+)?$/, 'Amount must be a positive decimal.')
-    .refine((value) => Number(value) > 0, 'Amount must be greater than zero.'),
+    .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero.'),
   denominatedInSol: z.boolean(),
   taker: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The wallet address is invalid.'),
   slippage: z.number().min(0).max(100).optional().default(10),
@@ -42,17 +42,15 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = await parseBody(request, pumpOrderSchema);
   if (!parsed.ok) return parsed.response;
 
-  // Risk gate uses a synthetic input/output pair for the emergency stop
-  // and basic validation. The amount is validated above.
-  const syntheticInput = parsed.data.denominatedInSol ? SOL_MINT : parsed.data.mint;
-  const syntheticOutput = parsed.data.denominatedInSol ? parsed.data.mint : SOL_MINT;
+  // Risk gate sees the real traded pair and decimal amount. PumpPortal
+  // settles against SOL on one side, so the pair is mint/SOL either way.
+  const inputMint = parsed.data.denominatedInSol ? SOL_MINT : parsed.data.mint;
+  const outputMint = parsed.data.denominatedInSol ? parsed.data.mint : SOL_MINT;
   const risk = evaluateLiveOrderRisk({
     emergencyStop: config.LIVE_TRADING_EMERGENCY_STOP,
-    inputMint: syntheticInput,
-    outputMint: syntheticOutput,
-    amount: parsed.data.denominatedInSol
-      ? String(Math.round(Number(parsed.data.amount) * 1_000_000_000))
-      : '1',
+    inputMint,
+    outputMint,
+    amount: parsed.data.amount,
   });
   if (!risk.allowed) {
     console.info(

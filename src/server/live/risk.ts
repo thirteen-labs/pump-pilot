@@ -44,10 +44,11 @@ export function evaluateLiveOrderRisk(input: LiveRiskInput): LiveRiskDecision {
     };
   }
 
-  let amount: bigint;
-  try {
-    amount = BigInt(input.amount);
-  } catch {
+  // Amounts arrive as exact decimal strings: integer atomic units on
+  // the Jupiter path, decimal SOL/token quantities on the Pump path.
+  // Positivity is read off the string itself, so no float ever touches
+  // an amount.
+  if (!/^\d+(\.\d+)?$/.test(input.amount)) {
     return {
       allowed: false,
       code: 'LIVE_INVALID_AMOUNT',
@@ -55,7 +56,7 @@ export function evaluateLiveOrderRisk(input: LiveRiskInput): LiveRiskDecision {
       policyVersion,
     };
   }
-  if (amount <= 0n) {
+  if (!/[1-9]/.test(input.amount)) {
     return {
       allowed: false,
       code: 'LIVE_INVALID_AMOUNT',
