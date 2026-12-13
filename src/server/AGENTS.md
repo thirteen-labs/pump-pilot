@@ -29,6 +29,7 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 | `dashboard/service.ts`, `dashboard/derive.ts`, `dashboard/http.ts` | Home dashboard aggregate, pure section derivation, and route plumbing |
 | `live/service.ts`, `live/worker.ts`, `live/http.ts` | Read only wallet tracking service, durable sync worker, and route plumbing |
 | `live/derive.ts` and `live/decoder.ts` | Live position and history derivation and conservative transaction decoding |
+| `live/jupiter.ts`, `live/pump.ts`, `live/risk.ts` | Assisted live trading: unsigned Jupiter order, PumpPortal local trade order, and the pre-trade risk gate (spec 0021) |
 
 ## Conventions
 
@@ -47,6 +48,7 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 - Status activity merges available cash and execution sources with deterministic ordering and sanitized expanded details. Sources with no producer yet stay labelled unavailable rather than empty.
 - Live wallet tracking accepts a public address only, stores no keys, and never signs. Audit events record event names only, never the wallet address. Sync work runs as durable portfolio jobs.
 - The public price route and server paper orders share the same bonding curve spot read, so pricing cannot drift between preview and execution paths.
+- Assisted live trading: `LIVE_TRADING_ENABLED` defaults to `false` and `LIVE_TRADING_EMERGENCY_STOP` blocks every order before an unsigned transaction is prepared. The server never stores private keys; the user signs on device. Every live mutation logs an audit event name only, never a wallet address.
 
 ## Gotchas
 
@@ -68,5 +70,6 @@ This folder holds all server only code behind the Expo Router API handlers in `s
 - [0006](../../../docs/specs/0006-portfolio-accounting.md): portfolio accounting
 - [0018](../../../docs/specs/0018-server-paper-trading.md): server paper trading
 - [0019](../../../docs/specs/0019-token-risk-capture.md): token risk capture
+- [0021](../../../docs/specs/0021-assisted-live-trading.md): assisted live trading (tracer bullet)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

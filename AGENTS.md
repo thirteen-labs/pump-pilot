@@ -58,9 +58,9 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 - Path alias `@/*` maps to `src/*`. App screens, components, hooks, and API handlers use it. Inside `src/features/` and `src/server/`, prefer relative imports so pure modules load under Vitest and tsx.
-- All client HTTP goes through `src/services/data-api.ts`. No direct `fetch` in screens or features. Mutations use single attempt commands; only GET reads retry (offline or 503 `MARKET_UNAVAILABLE`).
+- All client HTTP goes through `src/services/data-api.ts`. No direct `fetch` in screens or features. Mutations use single attempt commands; only GET reads retry (offline or 503 `MARKET_UNAVAILABLE`). Exception: Mobile Wallet Adapter signing/transact goes through `@solana-mobile/mobile-wallet-adapter-protocol(-web3js)` directly, not `data-api.ts`.
 - `src/server/**` is server only code. Only `src/app/api/**` handlers and `scripts/**` may import it. Shared contracts in `src/features/*/contracts.ts` may be imported by server code.
-- Required env: server `DATABASE_URL` and `SOLANA_RPC_HTTP_URL`; native client `EXPO_PUBLIC_API_URL` (web uses same origin relative `/api`). Optional server vars: `AUTH_PUBLIC_BASE_URL`, `AUTH_DEV_OUTBOX_PATH`, `PORT`, `MARKET_POLL_INTERVAL_MS`.
+- Required env: server `DATABASE_URL` and `SOLANA_RPC_HTTP_URL`; native client `EXPO_PUBLIC_API_URL` (web uses same origin relative `/api`). Optional server vars: `AUTH_PUBLIC_BASE_URL`, `AUTH_DEV_OUTBOX_PATH`, `PORT`, `MARKET_POLL_INTERVAL_MS`, `LIVE_TRADING_ENABLED`, `LIVE_TRADING_EMERGENCY_STOP`.
 - `src/features/about/licenses.generated.ts` is generated. Never hand edit it. Regenerate with `npm run licenses:generate` (start scripts run it too).
 
 # New Additional Rules
@@ -90,3 +90,4 @@ Declined: Expo MCP
 
 - [src/features/auth/AGENTS.md](src/features/auth/AGENTS.md) (auth client: session storage, refresh, route guard state)
 - [src/server/AGENTS.md](src/server/AGENTS.md) (server only code: API services, market worker, env, rate limits)
+- [src/features/portfolio/AGENTS.md](src/features/portfolio/AGENTS.md) (portfolio client: paper account, Live wallet tracking, assisted live trading)

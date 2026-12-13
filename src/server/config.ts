@@ -11,6 +11,20 @@ const serverEnvironmentSchema = z.object({
   // Local-development mailer only: appends outgoing mail (including
   // one-time codes) to this JSONL file. Never set outside development.
   AUTH_DEV_OUTBOX_PATH: z.string().min(1).optional(),
+  // Assisted live trading is disabled until risk policy and emergency stop
+  // are implemented. Set to "true" to enable the unsigned-order route.
+  LIVE_TRADING_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((value) => value === 'true'),
+  // Emergency stop for live trading. When "true", every live order
+  // request is rejected before an unsigned transaction is prepared.
+  LIVE_TRADING_EMERGENCY_STOP: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export function readServerConfig(

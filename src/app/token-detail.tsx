@@ -165,6 +165,10 @@ export default function TokenDetailScreen() {
         href={{ pathname: '/paper-preview', params: { mintAddress: token.mint } }}
         label="Preview paper trade"
       />
+      <ObsidianActionLink
+        href={{ pathname: '/live-trade', params: { mintAddress: token.mint } }}
+        label="Trade live"
+      />
       <ObsidianActionLink href="/(tabs)/discover" label="Back to Discover" />
     </ObsidianScreen>
   );

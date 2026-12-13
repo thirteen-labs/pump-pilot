@@ -3,6 +3,7 @@ import { formatRetryAfter, NETWORK_COPY } from '../auth/client';
 
 import {
   LiveHistoryPageSchema,
+  LiveOrderResultSchema,
   LivePositionsPageSchema,
   LiveSyncResultSchema,
   PaperAccountSchema,
@@ -12,6 +13,9 @@ import {
   PaperOrderResultSchema,
   paperIdempotencyKeySchema,
   type LiveHistoryPage,
+  type LiveOrderCreate,
+  type LiveOrderResult,
+  type LivePumpOrderCreate,
   type LivePositionsPage,
   type LiveSyncResult,
   type PaperAccount,
@@ -194,6 +198,57 @@ export async function requestLiveSync(accessToken: string): Promise<LiveSyncResu
     method: 'POST',
     headers: bearerHeaders(accessToken),
   });
+}
+
+export async function createLiveOrder(
+  accessToken: string,
+  input: LiveOrderCreate,
+): Promise<LiveOrderResult> {
+  return requestJsonCommand('/api/live/order', LiveOrderResultSchema, {
+    method: 'POST',
+    body: input,
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+export async function createPumpLiveOrder(
+  accessToken: string,
+  input: LivePumpOrderCreate,
+): Promise<LiveOrderResult> {
+  return requestJsonCommand('/api/live/pump-order', LiveOrderResultSchema, {
+    method: 'POST',
+    body: input,
+    headers: bearerHeaders(accessToken),
+  });
+}
+
+const LIVE_UNAVAILABLE_COPY_LOCAL = 'Live trading is temporarily unavailable. Please try again.';
+
+/** Maps Live order route failures to display copy. */
+export function liveOrderApiErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'SESSION_INVALID' || error.status === 401) {
+      return SESSION_EXPIRED_COPY;
+    }
+    if (error.code === 'RATE_LIMITED') {
+      return `Too many live requests. Try again in ${formatRetryAfter(error.retryAfterSeconds ?? 60)}.`;
+    }
+    if (isOfflineError(error)) return NETWORK_COPY;
+    switch (error.code) {
+      case 'LIVE_TRADING_DISABLED':
+        return 'Live trading is disabled on this server.';
+      case 'LIVE_EMERGENCY_STOP':
+        return 'Live trading is paused by emergency stop.';
+      case 'LIVE_ORDER_UNAVAILABLE':
+      case 'LIVE_UNAVAILABLE':
+        return LIVE_UNAVAILABLE_COPY_LOCAL;
+      default:
+        break;
+    }
+    if (error.status >= 400 && error.status < 500) return error.message;
+    return LIVE_UNAVAILABLE_COPY_LOCAL;
+  }
+  return LIVE_UNAVAILABLE_COPY_LOCAL;
 }
 
 export async function deleteLivePortfolio(accessToken: string): Promise<void> {

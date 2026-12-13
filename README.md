@@ -63,6 +63,8 @@ For native builds, set `EXPO_PUBLIC_API_URL` to a reachable HTTPS origin of this
 | `SOLANA_RPC_HTTP_URL` | server | yes | — | Solana RPC endpoint (HTTPS outside local development) |
 | `PORT` | server | no | `3000` | HTTP listen port |
 | `MARKET_POLL_INTERVAL_MS` | server | no | `5000` | Worker poll interval (1,000–60,000 ms) |
+| `LIVE_TRADING_ENABLED` | server | no | `false` | Set to `true` to enable the assisted live order route (off by default). |
+| `LIVE_TRADING_EMERGENCY_STOP` | server | no | `false` | Set to `true` to block all live order requests. |
 | `EXPO_PUBLIC_API_URL` | client | native builds | — | Public origin the app calls for API data |
 
 ## API

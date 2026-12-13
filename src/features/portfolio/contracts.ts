@@ -217,3 +217,36 @@ export const LiveHistoryPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type LiveHistoryPage = z.infer<typeof LiveHistoryPageSchema>;
+
+/**
+ * Assisted live trading contracts (spec 0021). The server returns an
+ * unsigned transaction; the wallet signs it on device.
+ */
+export const LiveOrderCreateSchema = z.object({
+  inputMint: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The input mint is invalid.'),
+  outputMint: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The output mint is invalid.'),
+  amount: z.string().regex(/^\d+$/, 'Amount must be an integer string.'),
+  taker: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The wallet address is invalid.'),
+});
+export type LiveOrderCreate = z.infer<typeof LiveOrderCreateSchema>;
+
+export const LiveOrderResultSchema = z.object({
+  mode: z.literal('live'),
+  provider: z.string().min(1),
+  transaction: z.string().min(1),
+  requestId: z.string().nullable(),
+});
+export type LiveOrderResult = z.infer<typeof LiveOrderResultSchema>;
+
+export const LivePumpOrderCreateSchema = z.object({
+  mint: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The token address is invalid.'),
+  side: z.enum(['buy', 'sell']),
+  amount: z
+    .string()
+    .regex(/^\d+(\.\d+)?$/, 'Amount must be a positive decimal.')
+    .refine((value) => Number(value) > 0, 'Amount must be greater than zero.'),
+  denominatedInSol: z.boolean(),
+  taker: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'The wallet address is invalid.'),
+  slippage: z.number().min(0).max(100).optional(),
+});
+export type LivePumpOrderCreate = z.infer<typeof LivePumpOrderCreateSchema>;
